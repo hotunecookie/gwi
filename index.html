@@ -43,43 +43,49 @@
 // 폰·태블릿은 화면 왼쪽 반 / 오른쪽 반을 누른다.  Esc = 처음부터.  Enter = 전체 화면.
 //
 // 한 음의 흐름
-//    듣기   아는 사람 귀에만 정답 음이 깔리고, 빛이 고리를 한 바퀴 돌며 면마다 음을 낸다. 정답 면에서 두 소리가 하나로 녹는다.
-//    말하기 아는 사람만 누른다. 짧게 누르면 짧은 알갱이(점), 길게 누르면 긴 알갱이(막대).
-//    고르기 고르는 사람만 누른다. 짧게 누르면 빛이 다음 면으로(시계 방향), 꾹 누르고 있으면 그 면을 고른다.
-//    판정   맞으면 꽃잎 하나. 처음 틀리면 아는 사람 귀에 정답 음과 고른 음이 같이 나고, 다시 말하기로 간다.
+//    듣기   빛이 고리를 돌며 면마다 음을 낸다. 정답 면에서 아는 사람 귀에만 찰랑이 난다(4·5판은 각자 자기 3면에서 찰랑, 두 바퀴).
+//    열린 판(1·2판) 아는 사람은 짧게/길게 눌러 점·막대 알갱이를 보내고, 고르는 사람은 짧게 = 빛 한 칸, 꾹 = 고르기.
+//    차례 판(3~5판) 한 사람씩 번갈아 동작 하나(아래 줄).
+//    판정   맞으면 꽃잎 하나. 처음 틀리면 아는 사람 귀에 정답 음과 고른 음이 같이 나고, 아는 사람 차례(열린 판은 그대로 열림)로 돌아간다.
 //           두 번째도 틀리면 음이 흩어지고 꽃잎 하나가 빠진다(꽃잎이 없으면 보이지 않는 빚이 된다). 다음엔 반드시 다른 음이 온다.
 //    열린 판(1·2판)은 차례가 없다. 둘 다 아무 때나 누르고, 정답 음이 끝까지 깔려 있다.
+//    차례 판(3~5판)은 한 차례에 동작 하나: 짧게 ● 빛 한 칸 · 중간 ━ 빛 그대로 · 꾹 ◉ 고르기(5판은 제안). 떼면 바로 상대 차례.
 //
 // 어디를 고쳐도 된다. 아래는 자주 쓰는 값을 한데 모아 둔 것뿐이다.
 //
 // 판 구성. 한 줄이 한 판이다.
-//    open    true = 열린 판(차례 없음, 정답 음이 계속 깔림).  false = 차례 판(말하기 → 고르기)
+//    open    true = 열린 판(차례 없음, 정답 음이 계속 깔림).  false/없음 = 차례 판(아래 turn 참고)
 //    need    그 판에서 채워야 하는 꽃잎 수
-//    cap     한 번 말할 때 보낼 수 있는 알갱이 수. 말하는 사람 점 위의 빈 원 개수로 보인다
+//    cap     한 번 말할 때 보낼 수 있는 알갱이 수. 말하는 사람 점 위의 빈 원 개수로 보인다(열린 판만)
 //    knower  아는 사람. "y" = 왼쪽, "b" = 오른쪽 고정.  ["b", "y"] = 음마다 번갈아(흩어져서 새 음이 와도 계속 번갈아)
-//    slots   true 면 knower 목록을 꽃잎 자리 순서로 쓴다(자리 1은 y, 자리 2는 b …). 맞힐 때마다 찾은 가락 전체를 다시 들려준다
+//    slots   맞힐 때마다 찾은 가락 전체를 다시 들려준다(knower 가 있는 판이면 knower 목록을 꽃잎 자리 순서로도 쓴다)
+//    turn      "ask" = 묻고 답하기(아는 사람 하나, 한 동작마다 차례 넘김). "half" = 둘 다 반쪽(각자 3면 듣기, 겹치는 면 하나가 정답)
+//    marks     half 판에서 ━ 막대를 낸 면에 그 사람 색 점이 남는다(두 색이면 흰 점)
+//    mutual    꾹은 '제안'. 상대가 바로 이어서 꾹 하면 골라진다. 다른 동작을 하면 제안이 꺼진다
+//    randStart 빛이 면 0이 아니라 아무 면에서 시작
+//    half 판은 한 번 틀리면 바로 흩어진다
 const LEVELS = [
   { open: true,  need: 2, cap: 6, knower: "b" },
   { open: true,  need: 2, cap: 6, knower: "y" },
-  { open: false, need: 3, cap: 6, knower: ["b", "y"] },
-  { open: false, need: 3, cap: 3, knower: ["y", "b"] },
-  { open: false, need: 4, cap: 3, knower: ["y", "b", "y", "b"], slots: true },
+  { turn: "ask",  need: 3, knower: ["b", "y"] },
+  { turn: "half", need: 3, marks: true },
+  { turn: "half", need: 3, mutual: true, slots: true, randStart: true },
 ];
+const ECHO = .45;   // 메아리 찰랑 크기 비율. 0이면 끔(기억에만 의존)
 //
 // 시간. 전부 밀리초다 (1000 = 1초).
 //    SHORT_MAX      이보다 짧게 누르면 짧은 알갱이 / 빛 한 칸. 이보다 길면 긴 알갱이 / 고르기 시작
-//    PICK_HOLD      고르는 사람이 이만큼 누르고 있어야 고른 것이 된다. 중간에 떼면 취소
-//    CAP_END        들은 사람이 신호를 cap 개 다 채우면 이만큼 뒤에 차례가 넘어간다. 채우기 전엔 절대 안 넘어간다 (작가 12-13)
+//    PICK_HOLD      이만큼 누르고 있어야 고른 것(5판은 제안)이 된다. 열린 판은 중간에 떼면 취소, 차례 판은 SHORT_MAX~PICK_HOLD 사이에 떼면 ━ 막대
 //    HANDOFF        차례가 넘어갈 때 빛 알갱이가 건너가는 시간
 //    TOUR_STEP      듣기 때 빛이 한 면에서 다음 면으로 가는 간격
 //    JUDGE_OK       맞힌 뒤 다음 음까지 기다리는 시간
-//    MISS1_WAIT     처음 틀린 뒤 다시 말하기까지 기다리는 시간
+//    MISS1_WAIT     처음 틀린 뒤 다시 누를 수 있을 때까지 기다리는 시간
 //    DISSOLVE_WAIT  흩어진 뒤 새 음까지 기다리는 시간
 //    OPEN_RISE      열린 판에서 이만큼 쉬면 말 줄이 위로 올라가고 새 줄이 시작된다
-//    IDLE_PULSE     고르는 사람이 이만큼 가만히 있으면 그 사람 점이 한 번 크게 맥박친다 (열린 판은 IDLE_PULSE_OPEN)
+//    IDLE_PULSE     지금 움직일 사람(차례 판은 차례인 사람)이 이만큼 가만히 있으면 그 사람 점이 한 번 크게 맥박친다 (열린 판은 IDLE_PULSE_OPEN)
 //    HOLD_HINT_TAPS 열린 판에서 고르는 사람이 한 번도 못 고르고 이만큼 넘게 짧게 누르면, 빔 끝에 '꾹 누르면 차는 원'이 흐리게 보인다
 //    HOLD_HINT_EVERY 그 흐린 원이 다시 보이는 간격
-const SHORT_MAX = 350, PICK_HOLD = 900, CAP_END = 700;
+const SHORT_MAX = 350, PICK_HOLD = 900;
 const HANDOFF = 500, TOUR_STEP = 550, TOUR_LIT = 300, JUDGE_OK = 1800, MISS1_WAIT = 1400, DISSOLVE_WAIT = 1600;
 const OPEN_RISE = 1500, IDLE_PULSE = 20000, IDLE_PULSE_OPEN = 7000, MORPH = 1200;
 const HOLD_HINT_TAPS = 6, HOLD_HINT_EVERY = 2500, HOLD_HINT_FILL = 550;
@@ -103,13 +109,13 @@ const FACES = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25];
 const GRN = "#2AFF7A", MAG = "#FF3DF0";
 //
 // 나머지가 있는 곳:
-//    흐름   startLevel() → newNote() → startSay() → endSay() → 고르기 → confirmPick() → 맞음 / 처음 틀림 / dissolve()
+//    흐름   startLevel → newNote → (열린 판) open / (차례 판) startTurn → act·hold → confirmPick → 맞음 / 처음 틀림 / dissolve()
 //    누르기 press() · release() · tick()(0.025초마다 시간 조건을 본다)
 //    소리   tone(f, 크기, 오름, 잦아듦, 언제, 파형, 귀)  귀 = "L" | "R" | "both".  정답에 관한 소리는 아는 사람 귀로만 보낸다
 //    그림   paint() (맨 아래, 캔버스 2D)
 //    시험   콘솔에서 __game.startLevel(2) = 세 번째 판부터.  __game.state() 로 상태를 본다.  __game.ears = "mono" 면 모든 소리가 두 귀로(스피커로 고칠 때만)
 //           __game.press(who, t) / release(who, t) 의 t 는 performance.now() 값을 쓰거나 비워 둔다(꾹 다 참은 now() 로 본다)
-//           말하기는 신호 cap 개를 다 채우고 CAP_END 뒤에 끝난다. 그 뒤 HANDOFF 가 지나야 'do' 다
+//           차례 판: press/release 한 번 = 동작 하나. 떼는 순간 상대 차례(시간으로 안 넘어감)
 //
 // ────────────────
 
@@ -190,13 +196,23 @@ let found = [], dict = {}, score = 0, everPicked = false, holdTaps = 0;
 let drone = null, earUntil = 0, longV = null;
 // kDown / pDown = 누르기 시작한 시각. null = 안 누름 (0 도 시각일 수 있으니 참/거짓으로 보지 않는다)
 let kDown = null, kWho = null, kLong = false, kSent = false, lastRel = 0, sayStart = 0;
-let pDown = null, pWho = null, pDone = false, cancelT = -1e9, cancelP = 0, lastPick = 0, pulseT = -1e9;
+let pDown = null, pWho = null, pDone = false, pLong = false, cancelT = -1e9, cancelP = 0, lastPick = 0, pulseT = -1e9;
 let lit = new Array(N).fill(-1e9), bloom = null, darkT = -1e9, wash = 0, flies = [], pass = null;
-const nopeT = { y: -1e9, b: -1e9 }, litDot = { y: -1e9, b: -1e9 }, keyDown = { y: false, b: false };
+const nopeT = { y: -1e9, b: -1e9 }, litDot = { y: -1e9, b: -1e9 }, keyDown = { y: false, b: false }, keyT = { y: 0, b: 0 };   // keyT = 그 사람이 지금 누르고 있는 손가락을 누른 시각
 let budOn = { y: false, b: false }, budFlash = { y: -1e9, b: -1e9 }, freeDone = false, morphT = 0;
 let endT = 0, endSeq = [], mergeAt = 0, allowAt = 0;
 const other = (w) => w === "y" ? "b" : "y";
 const picker = () => note ? other(note.knower) : null;
+const isHalf = () => L && L.turn === "half";
+const mover = () => !note ? null : L.turn ? (note.turn || "y") : picker();
+const canPick = (who) => isHalf() || who !== note.knower;
+// 반쪽 묶음: 겹치는 면은 tg 하나, 한 면은 아무 묶음에도 없음
+function makeSets(tg) { const r = [...Array(N).keys()].filter((i) => i !== tg).sort(() => Math.random() - .5);
+  return { y: [tg, r[0], r[1]], b: [tg, r[2], r[3]] }; }
+// 메아리 찰랑: 차례 판에서 빛이 어떤 면에 들어갈 때, 그 면이 내 묶음(3판은 정답)이면 내 귀에만 작게
+function echo(f) { if (!note || !ECHO) return;
+  if (isHalf()) { for (const w of ["y", "b"]) if (note.sets[w].includes(f)) chime(earOf(w), ECHO); }
+  else if (f === note.target) chime(earOf(note.knower), ECHO); }
 function later(fn, ms) { const id = setTimeout(fn, Math.max(0, ms)); timers.push(id); return id; }
 function clearTimers() { timers.forEach(clearTimeout); timers = []; }
 // 정답 음: 고리의 면 음과 같은 소리(같은 높이·같은 "띵")를 아는 사람 귀에만 울린다. 길게 끄는 웅 소리는 면 음과 비교가 안 돼서 버렸다
@@ -206,15 +222,14 @@ function answerTone(f, ear) { const v = { f, ear, iv: null, dead: false };
   v.off = () => { v.dead = true; if (v.iv) clearInterval(v.iv); };
   return v; }
 // 찰랑: 높은 종소리 두 겹. 면 음과 섞여도 확실히 튄다
-function chime(ear) { tone(2093, .09, .003, .6, 0, "triangle", ear); tone(3136, .05, .003, .45, .06, "sine", ear); tone(2637, .05, .003, .5, .12, "sine", ear); }
+function chime(ear, k = 1) { tone(2093, .09 * k, .003, .6, 0, "triangle", ear); tone(3136, .05 * k, .003, .45, .06, "sine", ear); tone(2637, .05 * k, .003, .5, .12, "sine", ear); }
 function stopDrone(sec) { if (drone) { drone.off(); drone = null; } earUntil = Math.min(earUntil, now() + sec * 1000); }
 function stopLong() { if (longV) { voiceOff(longV, .25); longV = null; } }
 
 function canAct(who) {
   if (mode !== "play" || !note) return false;
   if (phase === "open") return true;
-  if (phase === "say") return who === note.knower;
-  if (phase === "do") return who !== note.knower;
+  if (phase === "turn") return who === note.turn;
   return false;
 }
 
@@ -224,7 +239,7 @@ function startLevel(i) {
   li = i; L = LEVELS[i]; mode = "play"; phase = "intro"; note = null;
   stageShow = true; if (typeof stageEl !== "undefined" && stageEl) stageEl.innerHTML = lvTxt(i);
   petals = []; fallen = []; scars = []; tokens = []; prevLine = null; altI = 0; beam = 0; bloom = null; pass = null; score = 0;
-  kDown = null; kWho = null; pDown = null; pWho = null; pDone = false; wash = 1;
+  kDown = null; kWho = null; pDown = null; pWho = null; pDone = false; pLong = false; wash = 1;
   for (let k = 0; k < N; k++) later(() => { lit[k] = now(); faceTone(k); }, 300 + k * TOUR_STEP);
   later(newNote, 300 + N * TOUR_STEP + 700);
 }
@@ -238,42 +253,61 @@ function newNote() {
   clearTimers(); stopDrone(.2); stopLong();
   let tg = forcedTarget; forcedTarget = null;
   if (tg == null || tg < 0 || tg >= N) { do { tg = Math.random() * N | 0; } while (tg === lastTarget && N > 1); }
-  const kn = whoKnows();
-  note = { target: tg, knower: kn, picks: 0, tokens: [] }; lastTarget = tg;
+  const half = isHalf(), kn = half ? null : whoKnows();
+  note = { target: tg, knower: kn, picks: 0, tokens: [], log: [], marks: {}, offer: null, turn: null, sets: half ? makeSets(tg) : null };
+  lastTarget = tg; pass = null;
   scars = []; tokens = note.tokens; prevLine = null; beam = 0; bloom = null;
-  kDown = null; kWho = null; pDown = null; pWho = null; pDone = false;
+  kDown = null; kWho = null; pDown = null; pWho = null; pDone = false; pLong = false;
   phase = "listen";
   // 음 높이 맞히기는 너무 어려웠다(작가 12-13). 이제 빛이 한 바퀴 도는 동안, 정답 면에 왔을 때 아는 사람 귀에만 "찰랑"이 겹친다
-  drone = answerTone(FACES[tg], earOf(kn)); earUntil = Infinity;
-  const tourStart = 500;
-  for (let k = 0; k < N; k++) later(() => { lit[k] = now(); faceTone(k); if (note && k === note.target) chime(earOf(note.knower)); }, tourStart + k * TOUR_STEP);
-  const tourEnd = tourStart + N * TOUR_STEP;
+  // 반쪽 판(half)은 두 바퀴 돌고, 각자 자기 3면에서 자기 귀에만 찰랑. 정답 음(drone)은 없다
+  if (!half) drone = answerTone(FACES[tg], earOf(kn));
+  earUntil = Infinity;
+  const tourStart = 500, laps = half ? 2 : 1;
+  for (let k = 0; k < N * laps; k++) { const f = k % N; later(() => { lit[f] = now(); faceTone(f); if (!note) return;
+    if (half) { for (const w of ["y", "b"]) if (note.sets[w].includes(f)) chime(earOf(w)); }
+    else if (f === note.target) chime(earOf(note.knower)); }, tourStart + k * TOUR_STEP); }
+  const tourEnd = tourStart + N * laps * TOUR_STEP;
   later(() => stopDrone(.3), tourEnd + 300);
-  later(() => {
-    if (L.open) { phase = "open"; lastPick = now(); faceTone(0); }
-    else startSay();
-  }, tourEnd + 1100);
+  later(() => { if (L.open) { phase = "open"; lastPick = now(); faceTone(0); } else startTurn(); }, tourEnd + 1100);
 }
-// 말하기 차례. 앞선 말은 한 줄 위로 올라가 흐리게 남는다(고쳐 말할 때 비교용)
-function startSay() {
-  if (tokens.length) prevLine = { toks: tokens, who: note.knower, t: now() };
-  tokens = []; note.tokens = tokens; phase = "say"; sayStart = now(); lastRel = 0; litDot[note.knower] = now();
+// 차례 판 시작. 3판은 아는 사람이 먼저, 반쪽 판은 음마다 y·b 번갈아
+function startTurn() {
+  phase = "turn"; note.offer = null;
+  note.turn = L.turn === "ask" ? note.knower : (altI++ % 2 ? "b" : "y");
+  beam = L.randStart ? (Math.random() * N | 0) : 0;
+  lastPick = now(); litDot[note.turn] = now(); faceTone(beam); echo(beam);
 }
-function handoff(from, to, fn) {
-  phase = "pass"; pass = { from, to, t: now() };
-  later(() => { tone(1320, .04, .005, .03, 0, "sine", "both"); litDot[to] = now(); pass = null; fn(); }, HANDOFF);
+// 그림만 HANDOFF 동안 건너가고, 손은 바로 넘어간다(막힘 없음)
+function passTurn() {
+  const from = note.turn, to = other(from); note.turn = to; pass = { from, to, t: now() };
+  litDot[to] = now(); lastPick = now(); tone(1320, .04, .005, .03, .2, "sine", "both");
+  later(() => { pass = null; }, HANDOFF);
 }
-function endSay() {
-  handoff(note.knower, picker(), () => { phase = "do"; beam = 0; lastPick = now(); faceTone(0); });
+// 동작 하나: ● 빛 한 칸(3판 아는 사람은 맞장구 틱만), ━ 빛 그대로(marks 판이면 그 면에 내 색 점)
+function act(who, g) {
+  note.log.push({ who, g, face: beam });
+  if (g === "dot") {
+    if (isHalf() || who !== note.knower) { beam = (beam + 1) % N; faceTone(beam); echo(beam); }
+    else tone(1046.5, .05, .004, .08, 0, "sine", "both");
+  } else if (L.marks) { const m = note.marks[beam] = note.marks[beam] || []; if (!m.includes(who)) m.push(who); }
+  note.offer = null; passTurn();
+}
+// 꾹: 보통은 바로 고르기. mutual 판에서는 제안이고, 상대가 바로 꾹 하면 수락(빛은 제안 뒤 못 움직이니 같은 면)
+function hold(who) {
+  if (!L.mutual) return confirmPick();
+  if (note.offer && note.offer.who !== who) return confirmPick();
+  note.offer = { who, face: beam, t: now() }; note.log.push({ who, g: "hold", face: beam });
+  tone(784, .05, .005, .3, 0, "sine", "both"); passTurn();
 }
 function confirmPick() {
-  if (!note || !(phase === "do" || phase === "open")) return;
+  if (!note || !(phase === "turn" || phase === "open")) return;
   const f = beam, kn = note.knower, ear = earOf(kn);
   note.picks++; lastPick = now(); everPicked = true;
   if (f === note.target) {
     phase = "judge"; bloom = { face: f, t: now() }; chord(FACES[f]); snap(); found.push(f);
     score++; paid = !(score > petals.length); if (!paid) petals.push(f);
-    if (li >= 2) (dict[f] = dict[f] || []).push({ who: kn, seq: note.tokens.map((q) => q.long ? 1 : 0) });
+    if (L.turn) for (const w of ["y", "b"]) { const seq = note.log.filter((e) => e.who === w && e.g !== "hold").slice(-4).map((e) => e.g === "bar" ? 1 : 0); if (seq.length) (dict[f] = dict[f] || []).push({ who: w, seq }); }
     stopDrone(.8);
     const done = score >= L.need;
     let wait = JUDGE_OK;
@@ -282,13 +316,14 @@ function confirmPick() {
     return;
   }
   faceTone(f);
+  if (isHalf()) return dissolve();
   if (note.picks === 1) {
     // 처음 틀림: 흉터를 남기고, 아는 사람 귀에만 정답 음과 고른 음을 같이 들려준다(고른 음은 살짝 틀어서 어긋남이 들리게)
     scars.push(f); phase = "judge";
     tone(FACES[note.target], .07, .03, 1.2, .45, "sine", ear); tone(FACES[f] + 1.5, .07, .03, 1.2, .45, "sine", ear); thud(.5);
     later(() => {
       if (L.open) { phase = "open"; lastPick = now(); }
-      else handoff(other(kn), kn, startSay);
+      else { phase = "turn"; note.turn = kn; note.offer = null; litDot[kn] = now(); lastPick = now(); }
     }, MISS1_WAIT);
     return;
   }
@@ -321,7 +356,7 @@ function resetAll() {
   clearTimers(); stopDrone(.3); stopLong();
   mode = "free"; li = -1; L = null; phase = "idle"; note = null;
   petals = []; fallen = []; scars = []; tokens = []; prevLine = null; found = []; dict = {}; lastTarget = -1; forcedTarget = null; score = 0; everPicked = false; holdTaps = 0;
-  kDown = null; kWho = null; pDown = null; pWho = null; pDone = false; bloom = null; pass = null; flies = [];
+  kDown = null; kWho = null; pDown = null; pWho = null; pDone = false; pLong = false; bloom = null; pass = null; flies = [];
   budOn = { y: false, b: false }; budFlash = { y: -1e9, b: -1e9 }; freeDone = false; morphT = 0; wash = 1;
 }
 
@@ -335,13 +370,16 @@ function freePress(who) {
 }
 function press(who, t) {
   if (t == null) t = now();
-  keyDown[who] = true; wake();
+  keyDown[who] = true; keyT[who] = t; wake();
   if (mode === "free") return freePress(who);
   if (mode === "end") {
     if (now() < allowAt) return;
     tone(who === "y" ? 220 : 329.63, .1, .01, 1.0, 0, "sine", earOf(who)); resetAll(); return;
   }
+  // 5판: 상대가 꾹 누르는 동안 같이 누르면 거절하지 않고 기다린다(제안이 서는 순간 이 손가락이 이어서 센다)
+  if (phase === "turn" && L.mutual && pDown !== null && pWho !== who && note && who !== note.turn) return;
   if (!canAct(who)) return nope(who);
+  if (phase === "turn") { if (pDown !== null) return; pDown = t; pWho = who; pDone = false; pLong = false; lastPick = t; return; }
   if (who === note.knower) {
     if (kDown !== null) return;
     if (tokens.length >= L.cap) return nope(who);
@@ -357,7 +395,7 @@ function release(who, t) {
   if (mode !== "play") return;
   if (kDown !== null && kWho === who) {
     const d = t - kDown, at = kDown, sent = kSent; kDown = null; kWho = null; kLong = false; kSent = false; stopLong();
-    if (!sent && (phase === "say" || phase === "open") && note && who === note.knower && tokens.length < L.cap) {
+    if (!sent && phase === "open" && note && who === note.knower && tokens.length < L.cap) {
       const long = d >= SHORT_MAX, q = { at, d, long, rt: now() };
       tokens.push(q); lastRel = t;
       if (!long) tone(1046.5, .05, .004, .08, 0, "sine", "both");
@@ -365,25 +403,34 @@ function release(who, t) {
     }
   }
   if (pDown !== null && pWho === who) {
-    const d = t - pDown; pDown = null; pWho = null; lastPick = t;
+    const d = t - pDown; pDown = null; pWho = null; lastPick = t; if (pLong) stopLong(); pLong = false;
     if (pDone) { pDone = false; return; }
-    if (!(phase === "do" || phase === "open")) return;
+    if (phase === "turn") return d >= PICK_HOLD && canPick(who) ? hold(who) : act(who, d < SHORT_MAX ? "dot" : "bar");
+    if (phase !== "open") return;
     if (d >= PICK_HOLD) return confirmPick();
     if (d < SHORT_MAX) { beam = (beam + 1) % N; faceTone(beam); if (L.open && !everPicked) holdTaps++; }
     else { cancelT = now(); cancelP = (d - SHORT_MAX) / (PICK_HOLD - SHORT_MAX); }
   }
 }
-// 시간이 지나서 생기는 일: 긴 알갱이 소리 켜기, 꾹 다 차면 고르기, 말하기 차례 끝내기
+// 시간이 지나서 생기는 일: 긴 알갱이 소리 켜기, 꾹 다 차면 고르기(또는 제안). 차례는 시간으로 넘어가지 않는다
 function tick() {
   const t = now();
   if (mode !== "play") return;
   if (kDown !== null && !kLong && t - kDown >= SHORT_MAX) { kLong = true; stopLong(); longV = voice([[523.25, "sine", 1]], .04, .03, "both"); }
-  if (pDown !== null && !pDone && t - pDown >= PICK_HOLD) { pDone = true; confirmPick(); }
-  if (phase === "say") {
-    if (kDown === null && tokens.length >= L.cap && t - lastRel >= CAP_END) endSay();
+  if (phase !== "turn" && pDown !== null && !pDone && t - pDown >= PICK_HOLD) { pDone = true; confirmPick(); }
+  if (phase === "turn" && pDown !== null && !pDone) {
+    if (!pLong && t - pDown >= SHORT_MAX) { pLong = true; stopLong(); longV = voice([[523.25, "sine", 1]], .04, .03, "both"); }
+    if (t - pDown >= PICK_HOLD && canPick(pWho)) {
+      // 꾹이 다 차면 그 누름은 여기서 다 쓴 것: 손가락이 아직 눌려 있어도 바로 비운다(안 비우면 상대의 수락 꾹이 막힌다)
+      const w = pWho; stopLong(); pDone = false; pDown = null; pWho = null; pLong = false;
+      hold(w);
+      // 상대가 이미 같이 누르고 있으면 그 누름을 실제로 누른 시각부터 이어서 센다(같이 꾹 = 수락)
+      const o = other(w);
+      if (phase === "turn" && note && note.turn === o && keyDown[o] && pDown === null) { pDown = keyT[o]; pWho = o; pDone = false; pLong = false; }
+    }
   }
   if (phase === "open" && kDown === null && tokens.length && t - lastRel >= OPEN_RISE) { prevLine = { toks: tokens, who: note.knower, t }; tokens = []; note.tokens = tokens; }
-  if ((phase === "do" || phase === "open") && pDown === null && t - lastPick >= (L.open ? IDLE_PULSE_OPEN : IDLE_PULSE)) { pulseT = t; lastPick = t; }
+  if ((phase === "turn" || phase === "open") && pDown === null && t - lastPick >= (L.open ? IDLE_PULSE_OPEN : IDLE_PULSE)) { pulseT = t; lastPick = t; }
 }
 setInterval(tick, 25);
 
@@ -409,7 +456,10 @@ addEventListener("pointerup", liftFinger); addEventListener("pointercancel", lif
 addEventListener("contextmenu", (e) => e.preventDefault());
 document.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
 document.addEventListener("dblclick", (e) => e.preventDefault());
-addEventListener("blur", () => { for (const k in heldKeys) delete heldKeys[k]; for (const k in fingers) delete fingers[k]; release("y", now()); release("b", now()); });
+addEventListener("blur", () => { for (const k in heldKeys) delete heldKeys[k]; for (const k in fingers) delete fingers[k];
+  // 차례 판에서 누르는 도중 창을 벗어나면 동작으로 치지 않고 취소한다(잘못 골라지거나 차례가 넘어가지 않게)
+  if (phase === "turn" && pDown !== null) { if (pLong) stopLong(); pDown = null; pWho = null; pDone = false; pLong = false; }
+  release("y", now()); release("b", now()); });
 
 // ── 그리기: 젖빛 면 위의 레이저 ──
 function glowStroke(c, w, a, blur) { ctx.globalAlpha = a; ctx.strokeStyle = c; ctx.lineWidth = w; ctx.shadowColor = c; ctx.shadowBlur = blur; ctx.stroke(); ctx.shadowBlur = 0; }
@@ -439,7 +489,7 @@ function fillFace(G, i, c, a, blur) { if (!(a > 0)) return; facePath(G, i); ctx.
 
 function drawRing(G, t, ra) {
   const dk = t - darkT < 600 ? .25 + .75 * ((t - darkT) / 600) : 1, a = ra * dk;
-  const showBeam = note && (phase === "do" || phase === "open" || (phase === "judge" && note.picks > 0));
+  const showBeam = note && (phase === "turn" || phase === "open" || (phase === "judge" && note.picks > 0));
   for (let i = 0; i < N; i++) {
     const base = .10 + .03 * i;
     fillFace(G, i, "#FFFFFF", base * .45 * a);
@@ -448,7 +498,8 @@ function drawRing(G, t, ra) {
     const lt = t - lit[i];
     if (lt >= 0 && lt < TOUR_LIT + 300) fillFace(G, i, "#FFFFFF", .32 * (lt < TOUR_LIT ? 1 : 1 - (lt - TOUR_LIT) / 300) * a, 18);
     if (scars.includes(i)) fillFace(G, i, DIM, .25 * a);
-    if (showBeam && i === beam) fillFace(G, i, colorOf(picker()), .35 * a, 12);
+    if (showBeam && i === beam) fillFace(G, i, colorOf(mover()), .35 * a, 12);
+    if (L && L.marks && note && note.marks[i]) { const m = note.marks[i], [x, y] = faceCenter(G, i, G.R * 1.1); dot(x, y, m.length > 1 ? 6 : 4.5, m.length > 1 ? "#FFFFFF" : colorOf(m[0]), .95 * a); }
   }
   if (bloom) { const age = t - bloom.t, [x, y] = faceCenter(G, bloom.face);
     if (age < 1800) fillFace(G, bloom.face, "#FFFFFF", .5 * (1 - age / 1800) * a, 22);
@@ -480,14 +531,19 @@ function drawSlots(G, who, n, filled) {
   const [x, y] = dotXY(G, who), gap = 13, x0 = x - (n - 1) * gap / 2, c = colorOf(who);
   for (let i = 0; i < n; i++) { if (i < filled) dot(x0 + i * gap, y - 30, 3.6, c, .95); else laserArc(x0 + i * gap, y - 30, 3.6, c, .7, 1.2); }
 }
+// 대화 줄(차례 판): 링 아래 가운데에 최근 10개 동작을 각자 색으로. ● 점 · ━ 막대 · ◉ 제안
+function drawLog(G, t) { const list = note.log.slice(-10), gap = 30, x0 = G.cx - (list.length - 1) * gap / 2, y = G.ay - 4;
+  list.forEach((e, i) => { const x = x0 + i * gap, c = colorOf(e.who);
+    if (e.g === "dot") dot(x, y, 5, c, .95); else if (e.g === "bar") bar(x - 9, y, 18, c, .95); else laserArc(x, y, 6, c, .95, 2); }); }
 function drawPlay(G, t) {
   drawPetals(G, t);
-  // 빔: 고르는 사람 점에서 지금 면까지
-  if (note && (phase === "do" || phase === "open" || (phase === "judge" && note.picks > 0))) {
-    const pk = picker(), [px, py] = dotXY(G, pk), [fx, fy] = faceCenter(G, beam), c = colorOf(pk);
+  // 빔: 지금 움직이는 사람 점에서 지금 면까지
+  if (note && (phase === "turn" || phase === "open" || (phase === "judge" && note.picks > 0))) {
+    const pk = mover(), [px, py] = dotXY(G, pk), [fx, fy] = faceCenter(G, beam), c = colorOf(pk);
     beamLine(px, py, fx, fy, c, phase === "judge" ? .5 : .85, t);
-    if (pDown !== null && pWho === pk && t - pDown > SHORT_MAX && !pDone) { const p = Math.min(1, (t - pDown - SHORT_MAX) / (PICK_HOLD - SHORT_MAX));
+    if (pDown !== null && pWho === mover() && (phase !== "turn" || canPick(pWho)) && t - pDown > SHORT_MAX && !pDone) { const p = Math.min(1, (t - pDown - SHORT_MAX) / (PICK_HOLD - SHORT_MAX));
       laserArc(fx, fy, 15, c, .3, 1.2); laserArc(fx, fy, 15, p >= 1 ? "#FFFFFF" : c, .95, 3.2, -1.5708, -1.5708 + 6.2832 * p); }
+    if (note.offer) laserArc(fx, fy, 15, colorOf(note.offer.who), .95, 3.2, -1.5708, 1.5708);
     if (L.open && phase === "open" && !everPicked && holdTaps > HOLD_HINT_TAPS && pDown === null) { const ht = t % HOLD_HINT_EVERY;
       if (ht < HOLD_HINT_FILL + 300) { const p = Math.min(1, ht / HOLD_HINT_FILL), fa = ht < HOLD_HINT_FILL ? 1 : 1 - (ht - HOLD_HINT_FILL) / 300;
         laserArc(fx, fy, 15, c, .1 * fa, 1.2); laserArc(fx, fy, 15, c, .25 * fa, 3.2, -1.5708, -1.5708 + 6.2832 * p); } }
@@ -495,11 +551,15 @@ function drawPlay(G, t) {
   }
   if (note) {
     const kn = note.knower, live = kDown !== null && kWho === kn && !kSent && t - kDown >= SHORT_MAX ? kDown : 0;
-    if (prevLine) { const rise = Math.min(1, (t - prevLine.t) / 300); drawToks(G, prevLine.toks, prevLine.who, G.ay - 14 * rise, .3 + .7 * (1 - rise), t, 0); }
-    drawToks(G, tokens, kn, G.ay, 1, t, live);
-    if (phase === "say" || phase === "open") drawSlots(G, kn, L.cap, tokens.length);
-    // 귀 물결: 누가 듣는지만 보인다
-    if (t < earUntil) { const [x, y] = dotXY(G, kn); for (let k = 0; k < 3; k++) { const p = ((t / 800) + k / 3) % 1; laserArc(x, y, 14 + p * 34, colorOf(kn), (1 - p) * .75, 1.6, Math.PI + .5, Math.PI * 2 - .5); } }
+    if (L.turn) drawLog(G, t);
+    else {
+      if (prevLine) { const rise = Math.min(1, (t - prevLine.t) / 300); drawToks(G, prevLine.toks, prevLine.who, G.ay - 14 * rise, .3 + .7 * (1 - rise), t, 0); }
+      drawToks(G, tokens, kn, G.ay, 1, t, live);
+      if (phase === "open") drawSlots(G, kn, L.cap, tokens.length);
+    }
+    // 귀 물결: 누가 듣는지만 보인다(반쪽 판은 둘 다)
+    const ears = note.knower ? [note.knower] : ["y", "b"];
+    if (t < earUntil) for (const w of ears) { const [x, y] = dotXY(G, w); for (let k = 0; k < 3; k++) { const p = ((t / 800) + k / 3) % 1; laserArc(x, y, 14 + p * 34, colorOf(w), (1 - p) * .75, 1.6, Math.PI + .5, Math.PI * 2 - .5); } }
   }
   flies = flies.filter((f) => t - f.t < 250);
   for (const f of flies) { const [x0, y0] = dotXY(G, f.who), x1 = lineX(G, f.who, f.q.at - f.toks[0].at), u = (t - f.t) / 250; dot(x0 + (x1 - x0) * u, y0 - Math.sin(u * Math.PI) * 18, 3.5, colorOf(f.who), 1); }
@@ -515,7 +575,7 @@ function drawDots(G, t, a) {
     dot(x, y, 7 + (on ? Math.sin(t / 380) * 1.6 : 0) + bump, c, (on ? 1 : .22) * a);
     if (lt < 500) laserArc(x, y, 10 + (lt / 500) * 26, c, (1 - lt / 500) * .8 * a, 2);
     keycap(x, y + 20, who === "y" ? "A" : "L", c, keyDown[who], (on ? .85 : .3) * a);
-    if (note && who === picker() && t - pulseT < 1200) { const p = (t - pulseT) / 1200; laserArc(x, y, 10 + p * 70, c, (1 - p) * .9, 3); }
+    if (note && who === mover() && t - pulseT < 1200) { const p = (t - pulseT) / 1200; laserArc(x, y, 10 + p * 70, c, (1 - p) * .9, 3); }
   }
 }
 // 시작 화면: 선으로 이어진 이어폰 두 알
@@ -567,9 +627,9 @@ const rulesEl = document.getElementById("rules"), legendEl = document.getElement
 const LEVEL_TXT = [
   "1단계 · {b} 듣기 · {y} 고르기",
   "2단계 · {y} 듣기 · {b} 고르기",
-  "3단계 · 차례대로 · <b>6개 채우면</b> 넘김",
-  "4단계 · 신호 <b>3개</b>",
-  "5단계 · 음 4개로 <b>가락</b>",
+  "3단계 · 한 번씩 주고받기",
+  "4단계 · 둘 다 <b>반만</b> 들림",
+  "5단계 · <b>같이</b> 꾹 눌러야 고름",
 ];
 let stageShow = false, statusKey = "", paid = false, debtUp = false;
 const who2 = (w) => `<b style="color:${colorOf(w)}">${w === "y" ? "왼쪽" : "오른쪽"}${TOUCH ? "" : (w === "y" ? "(A)" : "(L)")}</b>`;
@@ -579,11 +639,13 @@ function statusLine() {
   if (mode === "end") return now() >= allowAt ? "끝 · 아무나 누르면 처음으로" : "";
   if (mode !== "play" || !L || !note) return "";
   const kn = note.knower, pk = other(kn);
+  if (L.turn) {
+    if (phase === "listen") return L.turn === "half" ? "둘 다 귀 기울여" : `${who2(kn)} 귀에만 찰랑`;
+    if (phase === "turn") return note.offer ? `${who2(note.turn)} 차례 · 꾹 = 같이` : `${who2(note.turn)} 차례`;
+    if (phase === "judge" && !bloom) return (L.turn === "ask" && note.picks === 1) ? `틀림 · 다시 ${who2(kn)}` : (debtUp ? "흩어짐 · 빚 하나" : "흩어짐 · 꽃잎 하나 떨어짐");
+  }
   if (phase === "listen") return `${who2(kn)} 귀에만 찰랑`;
   if (phase === "open") return `${who2(kn)} ● ━ &nbsp;·&nbsp; ${who2(pk)} 한 칸 / 꾹`;
-  if (phase === "say") return `${who2(kn)} 차례 ${tokens.length}/${L.cap}`;
-  if (phase === "pass") return pass && pass.to === kn ? `→ ${who2(kn)}` : `→ ${who2(pk)}`;
-  if (phase === "do") return `${who2(pk)} 차례 · 한 칸 / 꾹`;
   if (phase === "judge") return bloom ? (paid ? "맞음 · 빚 하나 갚음" : "맞음") : note.picks === 1 ? (L.open ? "틀림 · 한 번 더 틀리면 새 음" : `틀림 · 다시 ${who2(kn)}`) : (debtUp ? "흩어짐 · 빚 하나" : "흩어짐 · 꽃잎 하나 떨어짐");
   return "";
 }
@@ -599,7 +661,7 @@ function paint() {
   rulesEl.style.opacity = mode === "free" ? (morphT ? Math.max(0, 1 - (t - morphT) / 600) : 1) : 0;
   legendEl.style.opacity = mode === "play" || mode === "end" ? 1 : 0;
   const sl = statusLine(); if (sl !== statusKey) { statusKey = sl; legendEl.innerHTML = sl; }
-  if (mode === "play" && (phase === "say" || phase === "open" || phase === "do")) stageShow = false;
+  if (mode === "play" && (phase === "open" || phase === "turn")) stageShow = false;
   stageEl.style.opacity = mode === "play" && stageShow ? 1 : 0;
   if (mode === "free") drawFree(G, t);
   else if (mode === "play") { drawRing(G, t, 1); drawPlay(G, t); drawDots(G, t, 1); }
@@ -610,11 +672,12 @@ function paint() {
 // ── 시험용 훅 ── 콘솔에서 사람 없이 눌러 본다. 판 번호는 0부터 센다(2 = 세 번째 판).
 function setEars(v) { EARS = v === "mono" ? "mono" : "split"; return EARS; }
 function snapshot() {
-  return { mode, level: li, phase, knower: note ? note.knower : null, picker: picker(), target: note ? note.target : null, beam, picks: note ? note.picks : 0,
-    petals: petals.length, need: L ? L.need : 0, cap: L ? L.cap : 0, tokens: tokens.map((q) => q.long ? "-" : "."), dict: JSON.parse(JSON.stringify(dict)), found: found.slice(), ears: EARS };
+  return { mode, level: li, phase, knower: note ? note.knower : null, picker: note && note.knower ? picker() : null, target: note ? note.target : null, beam, picks: note ? note.picks : 0,
+    petals: petals.length, need: L ? L.need : 0, cap: L ? (L.cap || 0) : 0, tokens: tokens.map((q) => q.long ? "-" : "."), dict: JSON.parse(JSON.stringify(dict)), found: found.slice(), ears: EARS,
+    turn: note ? note.turn : null, sets: note && note.sets ? JSON.parse(JSON.stringify(note.sets)) : null, marks: note ? JSON.parse(JSON.stringify(note.marks)) : null, offer: note && note.offer ? JSON.parse(JSON.stringify(note.offer)) : null, log: note ? note.log.map((e) => e.who + ":" + e.g + "@" + e.face) : [], mover: mover() };
 }
 function setTarget(i) {
-  if (note && (phase === "listen" || phase === "say" || phase === "do" || phase === "open" || phase === "pass")) { note.target = i; lastTarget = i; if (drone) drone.f = FACES[i]; }
+  if (note && (phase === "listen" || phase === "turn" || phase === "open")) { note.target = i; lastTarget = i; if (drone) drone.f = FACES[i]; if (note.sets) note.sets = makeSets(i); }
   else forcedTarget = i;
 }
 function hookStart(i) { startLevel(Math.max(0, Math.min(LEVELS.length - 1, i | 0))); }
