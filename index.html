@@ -7,10 +7,26 @@
 <style>
   html,body { margin:0; height:100%; background:#23252C; overflow:hidden; cursor:none; overscroll-behavior:none; }
   canvas { position:fixed; inset:0; width:100vw; height:100vh; display:block; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  #rules, #legend { position:fixed; left:0; right:0; pointer-events:none; text-align:center; color:#C9CCD6; font:400 15px/1.7 'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif; transition:opacity .8s; padding:0 16px; }
+  #rules { top:5vh; }
+  #rules b { color:#FFFFFF; font-weight:600; }
+  #rules .t { font-size:22px; color:#FFFFFF; letter-spacing:.2em; margin-bottom:6px; }
+  #rules .s { color:#8A8E9B; font-size:13px; margin-top:6px; }
+  #legend { bottom:2.5vh; font-size:13px; color:#8A8E9B; opacity:0; }
+  #legend b { color:#C9CCD6; font-weight:600; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="rules">
+  <div class="t">귀</div>
+  <div>이어폰을 한 쪽씩 나눠 끼세요. 말은 하지 않습니다.</div>
+  <div>한 사람의 귀에만 <b>정답 음</b>이 "띵, 띵" 두 번 울립니다. 이어서 고리가 한 바퀴 돌며 여섯 음을 울려요. 같은 음을 찾으세요.</div>
+  <div><b>들은 사람</b> — 짧게 누르면 <b>●</b>, 길게 누르면 <b>━</b>. 이것만으로 알려 주세요.</div>
+  <div><b>고르는 사람</b> — 짧게 누르면 빛이 <b>한 칸</b> 갑니다. <b>꾹 1초</b> 누르면 고릅니다.</div>
+  <div class="s">둘 다 한 번씩 누르면 시작합니다</div>
+</div>
+<div id="legend"><b>들은 사람</b> 짧게 ● · 길게 ━ &nbsp;&nbsp;|&nbsp;&nbsp; <b>고르는 사람</b> 짧게 = 한 칸 · 꾹 1초 = 고르기</div>
 <script>
 // 귀 — 정답 음은 한 사람의 귀에만 들리고, 면을 고를 수 있는 건 다른 사람뿐이다.
 // 둘은 번갈아 오는 차례 동안 짧은 알갱이와 긴 알갱이만으로 '몇 번째 면'을 건네는 말을 만든다.
@@ -72,12 +88,13 @@ const HOLD_HINT_TAPS = 6, HOLD_HINT_EVERY = 2500, HOLD_HINT_FILL = 550;
 const DEBT_FLOOR = -3;
 //
 // 소리.
-//    DRONE_VOL       듣기 때 아는 사람 귀에 깔리는 정답 음 크기
-//    OPEN_DRONE_VOL  열린 판에서 듣기가 끝난 뒤에도 계속 깔리는 정답 음 크기
+//    DRONE_VOL       듣기 때 아는 사람 귀에만 울리는 정답 '띵' 크기 (면 음과 같은 크기)
+//    OPEN_DRONE_VOL  열린 판에서 듣기가 끝난 뒤에도 ANSWER_LOOP 마다 다시 울리는 정답 '띵' 크기
+//    ANSWER_GAP      듣기 처음에 정답 '띵' 두 번 사이 간격
 //                    정답 음은 정답 면 음보다 한 옥타브 아래에 깔린다(같은 높이면 위상이 엇갈려 소리가 줄었다 커졌다 한다)
 //    FACES           면 0(맨 아래, 뿌리)부터 시계 방향으로 면마다의 음(Hz). 라장조에서 솔을 뺀 여섯 음, 옥타브가 겹치지 않는다
 //                    음이 구별이 안 되면 다섯 개로 줄여도 된다(고리도 오각형이 된다). 막 고르기는 여전히 손해다
-const DRONE_VOL = .07, OPEN_DRONE_VOL = .045;
+const DRONE_VOL = .09, OPEN_DRONE_VOL = .06, ANSWER_GAP = 700, ANSWER_LOOP = 2600;
 const FACES = [293.66, 329.63, 369.99, 440, 493.88, 554.37];
 //
 // 색.
@@ -180,7 +197,13 @@ const other = (w) => w === "y" ? "b" : "y";
 const picker = () => note ? other(note.knower) : null;
 function later(fn, ms) { const id = setTimeout(fn, Math.max(0, ms)); timers.push(id); return id; }
 function clearTimers() { timers.forEach(clearTimeout); timers = []; }
-function stopDrone(sec) { if (drone) { voiceOff(drone, sec); drone = null; } earUntil = Math.min(earUntil, now() + sec * 1000); }
+// 정답 음: 고리의 면 음과 같은 소리(같은 높이·같은 "띵")를 아는 사람 귀에만 울린다. 길게 끄는 웅 소리는 면 음과 비교가 안 돼서 버렸다
+function answerTone(f, ear) { const v = { f, ear, iv: null, dead: false };
+  v.hit = (vol) => { if (!v.dead) tone(v.f, vol, .01, .35, 0, "sine", v.ear); };
+  v.loop = (vol, ms) => { if (v.dead) return; v.hit(vol); v.iv = setInterval(() => v.hit(vol), ms); };
+  v.off = () => { v.dead = true; if (v.iv) clearInterval(v.iv); };
+  return v; }
+function stopDrone(sec) { if (drone) { drone.off(); drone = null; } earUntil = Math.min(earUntil, now() + sec * 1000); }
 function stopLong() { if (longV) { voiceOff(longV, .25); longV = null; } }
 
 function canAct(who) {
@@ -215,15 +238,18 @@ function newNote() {
   scars = []; tokens = note.tokens; prevLine = null; beam = 0; bloom = null;
   kDown = null; kWho = null; pDown = null; pWho = null; pDone = false;
   phase = "listen";
-  drone = voice([[FACES[tg] / 2, "sine", 1], [FACES[tg] / 2, "triangle", .21]], DRONE_VOL, .25, earOf(kn)); earUntil = Infinity;
-  for (let k = 0; k < N; k++) later(() => { lit[k] = now(); faceTone(k); }, 300 + k * TOUR_STEP);
-  const tourEnd = 300 + N * TOUR_STEP;
-  if (L.open) later(() => voiceTo(drone, OPEN_DRONE_VOL, .6), tourEnd);
-  else later(() => stopDrone(.6), tourEnd);
+  drone = answerTone(FACES[tg], earOf(kn)); earUntil = Infinity;
+  later(() => drone && drone.hit(DRONE_VOL), 300); later(() => drone && drone.hit(DRONE_VOL), 300 + ANSWER_GAP);
+  const tourStart = 300 + ANSWER_GAP * 2 + 500;
+  for (let k = 0; k < N; k++) later(() => { lit[k] = now(); faceTone(k); }, tourStart + k * TOUR_STEP);
+  const tourEnd = tourStart + N * TOUR_STEP;
+  later(() => drone && drone.hit(DRONE_VOL), tourEnd + 300);
+  if (L.open) later(() => drone && drone.loop(OPEN_DRONE_VOL, ANSWER_LOOP), tourEnd + 300 + ANSWER_LOOP);
+  else later(() => stopDrone(.3), tourEnd + 700);
   later(() => {
     if (L.open) { phase = "open"; lastPick = now(); faceTone(0); }
     else startSay();
-  }, tourEnd + 600);
+  }, tourEnd + 1100);
 }
 // 말하기 차례. 앞선 말은 한 줄 위로 올라가 흐리게 남는다(고쳐 말할 때 비교용)
 function startSay() {
@@ -533,6 +559,7 @@ function drawEnd(G, t) {
   if (t >= allowAt) for (const who of ["y", "b"]) { const [x, y] = dotXY(G, who); keycap(x, y + 20, who === "y" ? "A" : "L", colorOf(who), keyDown[who], .25 + .1 * Math.sin(t / 700)); }
 }
 function draw() { requestAnimationFrame(draw); try { paint(); } catch (e) { console.error(e); } }
+const rulesEl = document.getElementById("rules"), legendEl = document.getElementById("legend");
 function paint() {
   const t = now(), dpr = devicePixelRatio || 1, G = geo();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.shadowBlur = 0;
@@ -542,6 +569,8 @@ function paint() {
   ctx.globalAlpha = .1; const ox = (t / 90 | 0) * 53 % 320, oy = (t / 90 | 0) * 97 % 320;
   for (let y = -oy; y < H; y += 320) for (let x = -ox; x < W; x += 320) ctx.drawImage(speck, x, y);
   wash *= .95; if (wash > .02) { ctx.globalAlpha = wash * .16; ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, W, H); }
+  rulesEl.style.opacity = mode === "free" ? (morphT ? Math.max(0, 1 - (t - morphT) / 600) : 1) : 0;
+  legendEl.style.opacity = mode === "play" ? .9 : 0;
   if (mode === "free") drawFree(G, t);
   else if (mode === "play") { drawRing(G, t, 1); drawPlay(G, t); drawDots(G, t, 1); }
   else if (mode === "end") drawEnd(G, t);
@@ -555,7 +584,7 @@ function snapshot() {
     petals: petals.length, need: L ? L.need : 0, cap: L ? L.cap : 0, tokens: tokens.map((q) => q.long ? "-" : "."), dict: JSON.parse(JSON.stringify(dict)), found: found.slice(), ears: EARS };
 }
 function setTarget(i) {
-  if (note && (phase === "listen" || phase === "say" || phase === "do" || phase === "open" || phase === "pass")) { note.target = i; lastTarget = i; voiceFreq(drone, FACES[i] / 2); }
+  if (note && (phase === "listen" || phase === "say" || phase === "do" || phase === "open" || phase === "pass")) { note.target = i; lastTarget = i; if (drone) drone.f = FACES[i]; }
   else forcedTarget = i;
 }
 function hookStart(i) { startLevel(Math.max(0, Math.min(LEVELS.length - 1, i | 0))); }
