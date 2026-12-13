@@ -155,11 +155,8 @@ function snap() { try { const a = actx(), n = Math.floor(a.sampleRate * .03), bu
 function thud(v) { try { const a = actx(), t = a.currentTime, o = a.createOscillator(), g = a.createGain(), vol = .13 * (v || 1);
   o.type = "sine"; o.frequency.setValueAtTime(123.47, t); o.frequency.exponentialRampToValueAtTime(82.4, t + 1.1); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .04); g.gain.exponentialRampToValueAtTime(.0001, t + 1.6);
   o.connect(g); outs("both").forEach((x) => g.connect(x)); o.start(t); o.stop(t + 1.7); } catch (_) {} }
-// 바닥에 깔리는 숨: 아주 작게, 천천히 부풀었다 꺼진다. 처음 누를 때 소리를 깨운다(아이폰은 누를 때만 소리가 켜진다)
-function wake() { try { const a = actx(); if (a.state === "suspended") a.resume(); } catch (_) {} if (audioOn) return; audioOn = true;
-  try { const a = actx(), g = a.createGain(), lfo = a.createOscillator(), lg = a.createGain();
-    g.gain.value = .014; lfo.frequency.value = .07; lg.gain.value = .008; lfo.connect(lg); lg.connect(g.gain); lfo.start();
-    [110, 164.81].forEach((f) => { const o = a.createOscillator(); o.frequency.value = f; o.connect(g); o.start(); }); outs("both").forEach((x) => g.connect(x)); } catch (_) {} }
+// 처음 누를 때 소리를 깨운다(아이폰은 누를 때만 소리가 켜진다). 배경 웅 소리는 정답 음과 헷갈려서 뺐다
+function wake() { try { const a = actx(); if (a.state === "suspended") a.resume(); } catch (_) {} if (audioOn) return; audioOn = true; }
 const faceTone = (i, ear, when) => tone(FACES[i], .09, .01, .35, when || 0, "sine", ear || "both");
 function chord(f) { tone(f, .12, .02, 2.2, 0, "sine", "both"); tone(f * 2, .04, .02, 2.2, 0, "sine", "both"); tone(f * 1.5, .03, .02, 2.2, 0, "triangle", "both"); }
 // 가락: 면 음들을 두 귀 가운데에서 0.35초 간격으로. 끝나는 시각(초)을 돌려준다
