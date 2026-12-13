@@ -22,11 +22,11 @@
 <canvas id="c"></canvas>
 <div id="rules">
   <div class="t">귀</div>
-  <div>이어폰을 한 쪽씩 나눠 끼세요. 말은 하지 않습니다.</div>
-  <div>한 사람의 귀에만 <b>정답 음</b>이 "띵, 띵" 두 번 울립니다. 이어서 고리가 아래부터 한 바퀴 돌며 <b>도 레 미 솔 라 도</b>를 울려요. 몇 번째 음과 같은지 찾으세요.</div>
-  <div><b>들은 사람</b> — 짧게 누르면 <b>●</b>, 길게 누르면 <b>━</b>. 이것만으로 알려 주세요. <b>6개를 다 채우면</b> 차례가 넘어갑니다.</div>
-  <div><b>고르는 사람</b> — 짧게 누르면 빛이 <b>한 칸</b> 갑니다. <b>꾹 1초</b> 누르면 고릅니다.</div>
-  <div class="s">둘 다 한 번씩 누르면 시작합니다</div>
+  <div>이어폰 한 쪽씩, 말 없이.</div>
+  <div>한 사람만 <b>정답 음</b>을 듣는다.</div>
+  <div><b>들은 사람</b> 짧게 ● · 길게 ━</div>
+  <div><b>고르는 사람</b> 짧게 한 칸 · 꾹 고르기</div>
+  <div class="s">각자 눌러서 자기 귀에만 소리 나는지 확인 · 둘 다 누르면 시작</div>
 </div>
 <div id="stage"></div>
 <div id="legend"></div>
@@ -272,7 +272,7 @@ function confirmPick() {
   note.picks++; lastPick = now(); everPicked = true;
   if (f === note.target) {
     phase = "judge"; bloom = { face: f, t: now() }; chord(FACES[f]); snap(); found.push(f);
-    score++; if (score > petals.length) petals.push(f);
+    score++; paid = !(score > petals.length); if (!paid) petals.push(f);
     if (li >= 2) (dict[f] = dict[f] || []).push({ who: kn, seq: note.tokens.map((q) => q.long ? 1 : 0) });
     stopDrone(.8);
     const done = score >= L.need;
@@ -299,7 +299,8 @@ function dissolve() {
   phase = "judge"; thud(.6);
   scars = []; darkT = now(); stopDrone(.6);
   score = Math.max(DEBT_FLOOR, score - 1);
-  if (petals.length > Math.max(0, score)) { petals.pop(); fallen.push({ k: petals.length, t: now() }); }
+  debtUp = !(petals.length > Math.max(0, score));
+  if (!debtUp) { petals.pop(); fallen.push({ k: petals.length, t: now() }); }
   later(newNote, DISSOLVE_WAIT);
 }
 function win() {
@@ -564,32 +565,26 @@ function draw() { requestAnimationFrame(draw); try { paint(); } catch (e) { cons
 const rulesEl = document.getElementById("rules"), legendEl = document.getElementById("legend"), stageEl = document.getElementById("stage");
 // 단계 처음 안내: 단계가 시작될 때부터 그 단계에서 처음 누를 차례가 올 때까지 위에 뜬다
 const LEVEL_TXT = [
-  "1단계 · {b}이 듣고, {y}이 고릅니다. 차례 없이 동시에 해도 돼요.",
-  "2단계 · 이번엔 {y}이 듣고, {b}이 고릅니다.",
-  "3단계 · 이제부터 <b>차례대로</b>. 들은 사람이 신호 <b>6개를 다 채워야</b> 고를 수 있어요.<br>정답 음은 처음에만 들려요. 음마다 듣는 사람이 바뀝니다.",
-  "4단계 · 신호가 <b>2개</b>로 줄어요. 2개를 채우면 넘어갑니다. 줄여서 말해 보세요.",
-  "5단계 · 음 4개를 찾아 <b>가락</b>을 만듭니다. 신호는 2개.",
+  "1단계 · {b} 듣기 · {y} 고르기",
+  "2단계 · {y} 듣기 · {b} 고르기",
+  "3단계 · 차례대로 · <b>6개 채우면</b> 넘김",
+  "4단계 · 신호 <b>2개</b>",
+  "5단계 · 음 4개로 <b>가락</b>",
 ];
-let stageShow = false, statusKey = "";
+let stageShow = false, statusKey = "", paid = false, debtUp = false;
 const who2 = (w) => `<b style="color:${colorOf(w)}">${w === "y" ? "왼쪽" : "오른쪽"}${TOUCH ? "" : (w === "y" ? "(A)" : "(L)")}</b>`;
 const lvTxt = (i) => LEVEL_TXT[i].replace("{y}", who2("y")).replace("{b}", who2("b"));
 // 아래 한 줄: 지금 누구 차례이고 무엇을 하면 되는지
 function statusLine() {
-  if (mode !== "play" || !L) return "";
-  if (phase === "intro") return "고리 소리: 아래부터 도 레 미 솔 라 도";
-  if (phase === "win") return `${li + 1}단계 끝`;
-  if (!note) return "";
+  if (mode === "end") return now() >= allowAt ? "끝 · 아무나 누르면 처음으로" : "";
+  if (mode !== "play" || !L || !note) return "";
   const kn = note.knower, pk = other(kn);
-  if (phase === "listen") return `${who2(kn)} 귀에만 정답 음 · 띵 띵 → 도레미솔라도 → 띵`;
-  if (phase === "open") return `${who2(kn)} 짧게 ● · 길게 ━ 로 알려 주기 &nbsp;|&nbsp; ${who2(pk)} 짧게 = 빛 한 칸 · 꾹 1초 = 고르기`;
-  if (phase === "say") return `지금 ${who2(kn)} 차례 · 짧게 ● · 길게 ━ · <b>${L.cap}개를 다 채우면</b> 넘어가요 (${tokens.length}/${L.cap})`;
-  if (phase === "pass") return pass && pass.to === kn ? `다시 ${who2(kn)} 차례로` : `${who2(pk)} 차례로 넘어가요`;
-  if (phase === "do") return `지금 ${who2(pk)} 차례 · 짧게 = 빛 한 칸 · 꾹 1초 = 고르기`;
-  if (phase === "judge") {
-    if (bloom) return "맞았어요";
-    if (note.picks === 1) return `틀렸어요 · ${who2(kn)} 귀에 정답 음과 고른 음이 같이 울려요 · 다시 ${who2(kn)} 차례`;
-    return "두 번 틀려서 흩어졌어요 · 새 음으로";
-  }
+  if (phase === "listen") return `${who2(kn)} 듣는 중`;
+  if (phase === "open") return `${who2(kn)} ● ━ &nbsp;·&nbsp; ${who2(pk)} 한 칸 / 꾹`;
+  if (phase === "say") return `${who2(kn)} 차례 ${tokens.length}/${L.cap}`;
+  if (phase === "pass") return pass && pass.to === kn ? `→ ${who2(kn)}` : `→ ${who2(pk)}`;
+  if (phase === "do") return `${who2(pk)} 차례 · 한 칸 / 꾹`;
+  if (phase === "judge") return bloom ? (paid ? "맞음 · 빚 하나 갚음" : "맞음") : note.picks === 1 ? (L.open ? "틀림 · 한 번 더 틀리면 새 음" : `틀림 · 다시 ${who2(kn)}`) : (debtUp ? "흩어짐 · 빚 하나" : "흩어짐 · 꽃잎 하나 떨어짐");
   return "";
 }
 function paint() {
@@ -602,7 +597,7 @@ function paint() {
   for (let y = -oy; y < H; y += 320) for (let x = -ox; x < W; x += 320) ctx.drawImage(speck, x, y);
   wash *= .95; if (wash > .02) { ctx.globalAlpha = wash * .16; ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, W, H); }
   rulesEl.style.opacity = mode === "free" ? (morphT ? Math.max(0, 1 - (t - morphT) / 600) : 1) : 0;
-  legendEl.style.opacity = mode === "play" ? 1 : 0;
+  legendEl.style.opacity = mode === "play" || mode === "end" ? 1 : 0;
   const sl = statusLine(); if (sl !== statusKey) { statusKey = sl; legendEl.innerHTML = sl; }
   if (mode === "play" && (phase === "say" || phase === "open" || phase === "do")) stageShow = false;
   stageEl.style.opacity = mode === "play" && stageShow ? 1 : 0;
