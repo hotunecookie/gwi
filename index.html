@@ -62,8 +62,8 @@ const LEVELS = [
   { open: true,  need: 2, cap: 6, knower: "b" },
   { open: true,  need: 2, cap: 6, knower: "y" },
   { open: false, need: 3, cap: 6, knower: ["b", "y"] },
-  { open: false, need: 3, cap: 2, knower: ["y", "b"] },
-  { open: false, need: 4, cap: 2, knower: ["y", "b", "y", "b"], slots: true },
+  { open: false, need: 3, cap: 3, knower: ["y", "b"] },
+  { open: false, need: 4, cap: 3, knower: ["y", "b", "y", "b"], slots: true },
 ];
 //
 // 시간. 전부 밀리초다 (1000 = 1초).
@@ -568,7 +568,7 @@ const LEVEL_TXT = [
   "1단계 · {b} 듣기 · {y} 고르기",
   "2단계 · {y} 듣기 · {b} 고르기",
   "3단계 · 차례대로 · <b>6개 채우면</b> 넘김",
-  "4단계 · 신호 <b>2개</b>",
+  "4단계 · 신호 <b>3개</b>",
   "5단계 · 음 4개로 <b>가락</b>",
 ];
 let stageShow = false, statusKey = "", paid = false, debtUp = false;
