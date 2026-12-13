@@ -7,13 +7,15 @@
 <style>
   html,body { margin:0; height:100%; background:#23252C; overflow:hidden; cursor:none; overscroll-behavior:none; }
   canvas { position:fixed; inset:0; width:100vw; height:100vh; display:block; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
-  #rules, #legend { position:fixed; left:0; right:0; pointer-events:none; text-align:center; color:#C9CCD6; font:400 15px/1.7 'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif; transition:opacity .8s; padding:0 16px; }
+  #rules, #legend, #stage { position:fixed; left:0; right:0; pointer-events:none; text-align:center; color:#C9CCD6; font:400 15px/1.7 'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif; transition:opacity .8s; padding:0 16px; }
   #rules { top:5vh; }
   #rules b { color:#FFFFFF; font-weight:600; }
   #rules .t { font-size:22px; color:#FFFFFF; letter-spacing:.2em; margin-bottom:6px; }
   #rules .s { color:#8A8E9B; font-size:13px; margin-top:6px; }
-  #legend { bottom:2.5vh; font-size:13px; color:#8A8E9B; opacity:0; }
-  #legend b { color:#C9CCD6; font-weight:600; }
+  #legend { bottom:3vh; font-size:16px; color:#D5D8E2; opacity:0; }
+  #legend b { font-weight:700; }
+  #stage { top:5vh; font-size:17px; color:#FFFFFF; opacity:0; }
+  #stage b { font-weight:700; }
 </style>
 </head>
 <body>
@@ -21,12 +23,13 @@
 <div id="rules">
   <div class="t">귀</div>
   <div>이어폰을 한 쪽씩 나눠 끼세요. 말은 하지 않습니다.</div>
-  <div>한 사람의 귀에만 <b>정답 음</b>이 "띵, 띵" 두 번 울립니다. 이어서 고리가 한 바퀴 돌며 여섯 음을 울려요. 같은 음을 찾으세요.</div>
-  <div><b>들은 사람</b> — 짧게 누르면 <b>●</b>, 길게 누르면 <b>━</b>. 이것만으로 알려 주세요.</div>
+  <div>한 사람의 귀에만 <b>정답 음</b>이 "띵, 띵" 두 번 울립니다. 이어서 고리가 아래부터 한 바퀴 돌며 <b>도 레 미 솔 라 도</b>를 울려요. 몇 번째 음과 같은지 찾으세요.</div>
+  <div><b>들은 사람</b> — 짧게 누르면 <b>●</b>, 길게 누르면 <b>━</b>. 이것만으로 알려 주세요. <b>6개를 다 채우면</b> 차례가 넘어갑니다.</div>
   <div><b>고르는 사람</b> — 짧게 누르면 빛이 <b>한 칸</b> 갑니다. <b>꾹 1초</b> 누르면 고릅니다.</div>
   <div class="s">둘 다 한 번씩 누르면 시작합니다</div>
 </div>
-<div id="legend"><b>들은 사람</b> 짧게 ● · 길게 ━ &nbsp;&nbsp;|&nbsp;&nbsp; <b>고르는 사람</b> 짧게 = 한 칸 · 꾹 1초 = 고르기</div>
+<div id="stage"></div>
+<div id="legend"></div>
 <script>
 // 귀 — 정답 음은 한 사람의 귀에만 들리고, 면을 고를 수 있는 건 다른 사람뿐이다.
 // 둘은 번갈아 오는 차례 동안 짧은 알갱이와 긴 알갱이만으로 '몇 번째 면'을 건네는 말을 만든다.
@@ -66,9 +69,7 @@ const LEVELS = [
 // 시간. 전부 밀리초다 (1000 = 1초).
 //    SHORT_MAX      이보다 짧게 누르면 짧은 알갱이 / 빛 한 칸. 이보다 길면 긴 알갱이 / 고르기 시작
 //    PICK_HOLD      고르는 사람이 이만큼 누르고 있어야 고른 것이 된다. 중간에 떼면 취소
-//    SAY_GAP_END    마지막 알갱이를 뗀 뒤 이만큼 쉬면 말하기 차례가 끝난다
-//    SAY_EMPTY_END  말하기 차례에 아무것도 안 보내면 이만큼 뒤에 끝난다(빈 말도 말이다)
-//    CAP_END        알갱이를 cap 개 다 보내면 이만큼 뒤에 끝난다
+//    CAP_END        들은 사람이 신호를 cap 개 다 채우면 이만큼 뒤에 차례가 넘어간다. 채우기 전엔 절대 안 넘어간다 (작가 12-13)
 //    HANDOFF        차례가 넘어갈 때 빛 알갱이가 건너가는 시간
 //    TOUR_STEP      듣기 때 빛이 한 면에서 다음 면으로 가는 간격
 //    JUDGE_OK       맞힌 뒤 다음 음까지 기다리는 시간
@@ -78,7 +79,7 @@ const LEVELS = [
 //    IDLE_PULSE     고르는 사람이 이만큼 가만히 있으면 그 사람 점이 한 번 크게 맥박친다 (열린 판은 IDLE_PULSE_OPEN)
 //    HOLD_HINT_TAPS 열린 판에서 고르는 사람이 한 번도 못 고르고 이만큼 넘게 짧게 누르면, 빔 끝에 '꾹 누르면 차는 원'이 흐리게 보인다
 //    HOLD_HINT_EVERY 그 흐린 원이 다시 보이는 간격
-const SHORT_MAX = 350, PICK_HOLD = 900, SAY_GAP_END = 1500, SAY_EMPTY_END = 4000, CAP_END = 700;
+const SHORT_MAX = 350, PICK_HOLD = 900, CAP_END = 700;
 const HANDOFF = 500, TOUR_STEP = 400, TOUR_LIT = 300, JUDGE_OK = 1800, MISS1_WAIT = 1400, DISSOLVE_WAIT = 1600;
 const OPEN_RISE = 1500, IDLE_PULSE = 20000, IDLE_PULSE_OPEN = 7000, MORPH = 1200;
 const HOLD_HINT_TAPS = 6, HOLD_HINT_EVERY = 2500, HOLD_HINT_FILL = 550;
@@ -95,8 +96,8 @@ const DEBT_FLOOR = -3;
 //    FACES           면 0(맨 아래, 뿌리)부터 시계 방향으로 면마다의 음(Hz). 라장조에서 솔을 뺀 여섯 음, 옥타브가 겹치지 않는다
 //                    음이 구별이 안 되면 다섯 개로 줄여도 된다(고리도 오각형이 된다). 막 고르기는 여전히 손해다
 const DRONE_VOL = .09, OPEN_DRONE_VOL = .06, ANSWER_GAP = 700, ANSWER_LOOP = 2600;
-// 면 음: 맨 아래부터 시계 방향으로 도 레 미 파 솔 라 (작가: 귀에 익은 음계라야 구분된다)
-const FACES = [261.63, 293.66, 329.63, 349.23, 392.00, 440.00];
+// 면 음: 맨 아래부터 시계 방향으로 도 레 미 솔 라 높은도 (작가: 귀에 익은 음계, 반음(미-파) 없이 간격 넓게)
+const FACES = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25];
 //
 // 색.
 const GRN = "#2AFF7A", MAG = "#FF3DF0";
@@ -108,7 +109,7 @@ const GRN = "#2AFF7A", MAG = "#FF3DF0";
 //    그림   paint() (맨 아래, 캔버스 2D)
 //    시험   콘솔에서 __game.startLevel(2) = 세 번째 판부터.  __game.state() 로 상태를 본다.  __game.ears = "mono" 면 모든 소리가 두 귀로(스피커로 고칠 때만)
 //           __game.press(who, t) / release(who, t) 의 t 는 performance.now() 값을 쓰거나 비워 둔다(꾹 다 참은 now() 로 본다)
-//           말하기 마지막 알갱이를 뗀 뒤 'do' 가 되기까지 SAY_GAP_END + HANDOFF (약 2000 ms). 1500 ms 에는 아직 'pass' 다
+//           말하기는 신호 cap 개를 다 채우고 CAP_END 뒤에 끝난다. 그 뒤 HANDOFF 가 지나야 'do' 다
 //
 // ────────────────
 
@@ -188,7 +189,7 @@ let beam = 0, petals = [], fallen = [], scars = [], tokens = [], prevLine = null
 let found = [], dict = {}, score = 0, everPicked = false, holdTaps = 0;
 let drone = null, earUntil = 0, longV = null;
 // kDown / pDown = 누르기 시작한 시각. null = 안 누름 (0 도 시각일 수 있으니 참/거짓으로 보지 않는다)
-let kDown = null, kWho = null, kLong = false, lastRel = 0, sayStart = 0;
+let kDown = null, kWho = null, kLong = false, kSent = false, lastRel = 0, sayStart = 0;
 let pDown = null, pWho = null, pDone = false, cancelT = -1e9, cancelP = 0, lastPick = 0, pulseT = -1e9;
 let lit = new Array(N).fill(-1e9), bloom = null, darkT = -1e9, wash = 0, flies = [], pass = null;
 const nopeT = { y: -1e9, b: -1e9 }, litDot = { y: -1e9, b: -1e9 }, keyDown = { y: false, b: false };
@@ -219,6 +220,7 @@ function canAct(who) {
 function startLevel(i) {
   clearTimers(); stopDrone(.3); stopLong();
   li = i; L = LEVELS[i]; mode = "play"; phase = "intro"; note = null;
+  stageShow = true; if (typeof stageEl !== "undefined" && stageEl) stageEl.innerHTML = lvTxt(i);
   petals = []; fallen = []; scars = []; tokens = []; prevLine = null; altI = 0; beam = 0; bloom = null; pass = null; score = 0;
   kDown = null; kWho = null; pDown = null; pWho = null; pDone = false; wash = 1;
   for (let k = 0; k < N; k++) later(() => { lit[k] = now(); faceTone(k); }, 300 + k * TOUR_STEP);
@@ -342,7 +344,7 @@ function press(who, t) {
   if (who === note.knower) {
     if (kDown !== null) return;
     if (tokens.length >= L.cap) return nope(who);
-    kDown = t; kWho = who; kLong = false;
+    kDown = t; kWho = who; kLong = false; kSent = false;
   } else {
     if (pDown !== null) return;
     pDown = t; pWho = who; pDone = false; lastPick = t;
@@ -353,8 +355,8 @@ function release(who, t) {
   keyDown[who] = false;
   if (mode !== "play") return;
   if (kDown !== null && kWho === who) {
-    const d = t - kDown, at = kDown; kDown = null; kWho = null; kLong = false; stopLong();
-    if ((phase === "say" || phase === "open") && note && who === note.knower && tokens.length < L.cap) {
+    const d = t - kDown, at = kDown, sent = kSent; kDown = null; kWho = null; kLong = false; kSent = false; stopLong();
+    if (!sent && (phase === "say" || phase === "open") && note && who === note.knower && tokens.length < L.cap) {
       const long = d >= SHORT_MAX, q = { at, d, long, rt: now() };
       tokens.push(q); lastRel = t;
       if (!long) tone(1046.5, .05, .004, .08, 0, "sine", "both");
@@ -376,9 +378,8 @@ function tick() {
   if (mode !== "play") return;
   if (kDown !== null && !kLong && t - kDown >= SHORT_MAX) { kLong = true; stopLong(); longV = voice([[523.25, "sine", 1]], .04, .03, "both"); }
   if (pDown !== null && !pDone && t - pDown >= PICK_HOLD) { pDone = true; confirmPick(); }
-  if (phase === "say" && kDown === null) {
-    const n = tokens.length;
-    if ((n === 0 && t - sayStart >= SAY_EMPTY_END) || (n >= L.cap && t - lastRel >= CAP_END) || (n > 0 && t - lastRel >= SAY_GAP_END)) endSay();
+  if (phase === "say") {
+    if (kDown === null && tokens.length >= L.cap && t - lastRel >= CAP_END) endSay();
   }
   if (phase === "open" && kDown === null && tokens.length && t - lastRel >= OPEN_RISE) { prevLine = { toks: tokens, who: note.knower, t }; tokens = []; note.tokens = tokens; }
   if ((phase === "do" || phase === "open") && pDown === null && t - lastPick >= (L.open ? IDLE_PULSE_OPEN : IDLE_PULSE)) { pulseT = t; lastPick = t; }
@@ -492,7 +493,7 @@ function drawPlay(G, t) {
     const ct = t - cancelT; if (ct < 200) { const p = cancelP * (1 - ct / 200); laserArc(fx, fy, 15 * (1 - ct / 400), c, .8 * (1 - ct / 200), 3, -1.5708, -1.5708 + 6.2832 * p); }
   }
   if (note) {
-    const kn = note.knower, live = kDown !== null && kWho === kn && t - kDown >= SHORT_MAX ? kDown : 0;
+    const kn = note.knower, live = kDown !== null && kWho === kn && !kSent && t - kDown >= SHORT_MAX ? kDown : 0;
     if (prevLine) { const rise = Math.min(1, (t - prevLine.t) / 300); drawToks(G, prevLine.toks, prevLine.who, G.ay - 14 * rise, .3 + .7 * (1 - rise), t, 0); }
     drawToks(G, tokens, kn, G.ay, 1, t, live);
     if (phase === "say" || phase === "open") drawSlots(G, kn, L.cap, tokens.length);
@@ -560,7 +561,37 @@ function drawEnd(G, t) {
   if (t >= allowAt) for (const who of ["y", "b"]) { const [x, y] = dotXY(G, who); keycap(x, y + 20, who === "y" ? "A" : "L", colorOf(who), keyDown[who], .25 + .1 * Math.sin(t / 700)); }
 }
 function draw() { requestAnimationFrame(draw); try { paint(); } catch (e) { console.error(e); } }
-const rulesEl = document.getElementById("rules"), legendEl = document.getElementById("legend");
+const rulesEl = document.getElementById("rules"), legendEl = document.getElementById("legend"), stageEl = document.getElementById("stage");
+// 단계 처음 안내: 단계가 시작될 때부터 그 단계에서 처음 누를 차례가 올 때까지 위에 뜬다
+const LEVEL_TXT = [
+  "1단계 · {b}이 듣고, {y}이 고릅니다. 차례 없이 동시에 해도 돼요.",
+  "2단계 · 이번엔 {y}이 듣고, {b}이 고릅니다.",
+  "3단계 · 이제부터 <b>차례대로</b>. 들은 사람이 신호 <b>6개를 다 채워야</b> 고를 수 있어요.<br>정답 음은 처음에만 들려요. 음마다 듣는 사람이 바뀝니다.",
+  "4단계 · 신호가 <b>2개</b>로 줄어요. 2개를 채우면 넘어갑니다. 줄여서 말해 보세요.",
+  "5단계 · 음 4개를 찾아 <b>가락</b>을 만듭니다. 신호는 2개.",
+];
+let stageShow = false, statusKey = "";
+const who2 = (w) => `<b style="color:${colorOf(w)}">${w === "y" ? "왼쪽" : "오른쪽"}${TOUCH ? "" : (w === "y" ? "(A)" : "(L)")}</b>`;
+const lvTxt = (i) => LEVEL_TXT[i].replace("{y}", who2("y")).replace("{b}", who2("b"));
+// 아래 한 줄: 지금 누구 차례이고 무엇을 하면 되는지
+function statusLine() {
+  if (mode !== "play" || !L) return "";
+  if (phase === "intro") return "고리 소리: 아래부터 도 레 미 솔 라 도";
+  if (phase === "win") return `${li + 1}단계 끝`;
+  if (!note) return "";
+  const kn = note.knower, pk = other(kn);
+  if (phase === "listen") return `${who2(kn)} 귀에만 정답 음 · 띵 띵 → 도레미솔라도 → 띵`;
+  if (phase === "open") return `${who2(kn)} 짧게 ● · 길게 ━ 로 알려 주기 &nbsp;|&nbsp; ${who2(pk)} 짧게 = 빛 한 칸 · 꾹 1초 = 고르기`;
+  if (phase === "say") return `지금 ${who2(kn)} 차례 · 짧게 ● · 길게 ━ · <b>${L.cap}개를 다 채우면</b> 넘어가요 (${tokens.length}/${L.cap})`;
+  if (phase === "pass") return pass && pass.to === kn ? `다시 ${who2(kn)} 차례로` : `${who2(pk)} 차례로 넘어가요`;
+  if (phase === "do") return `지금 ${who2(pk)} 차례 · 짧게 = 빛 한 칸 · 꾹 1초 = 고르기`;
+  if (phase === "judge") {
+    if (bloom) return "맞았어요";
+    if (note.picks === 1) return `틀렸어요 · ${who2(kn)} 귀에 정답 음과 고른 음이 같이 울려요 · 다시 ${who2(kn)} 차례`;
+    return "두 번 틀려서 흩어졌어요 · 새 음으로";
+  }
+  return "";
+}
 function paint() {
   const t = now(), dpr = devicePixelRatio || 1, G = geo();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.shadowBlur = 0;
@@ -571,7 +602,10 @@ function paint() {
   for (let y = -oy; y < H; y += 320) for (let x = -ox; x < W; x += 320) ctx.drawImage(speck, x, y);
   wash *= .95; if (wash > .02) { ctx.globalAlpha = wash * .16; ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, W, H); }
   rulesEl.style.opacity = mode === "free" ? (morphT ? Math.max(0, 1 - (t - morphT) / 600) : 1) : 0;
-  legendEl.style.opacity = mode === "play" ? .9 : 0;
+  legendEl.style.opacity = mode === "play" ? 1 : 0;
+  const sl = statusLine(); if (sl !== statusKey) { statusKey = sl; legendEl.innerHTML = sl; }
+  if (mode === "play" && (phase === "say" || phase === "open" || phase === "do")) stageShow = false;
+  stageEl.style.opacity = mode === "play" && stageShow ? 1 : 0;
   if (mode === "free") drawFree(G, t);
   else if (mode === "play") { drawRing(G, t, 1); drawPlay(G, t); drawDots(G, t, 1); }
   else if (mode === "end") drawEnd(G, t);
