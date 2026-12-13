@@ -23,7 +23,7 @@
 <div id="rules">
   <div class="t">귀</div>
   <div>이어폰 한 쪽씩, 말 없이.</div>
-  <div>한 사람만 <b>정답 음</b>을 듣는다.</div>
+  <div>빛이 한 바퀴 돌 때, 한 사람 귀에만 정답 자리에서 <b>찰랑</b>.</div>
   <div><b>들은 사람</b> 짧게 ● · 길게 ━</div>
   <div><b>고르는 사람</b> 짧게 한 칸 · 꾹 고르기</div>
   <div class="s">각자 눌러서 자기 귀에만 소리 나는지 확인 · 둘 다 누르면 시작</div>
@@ -80,7 +80,7 @@ const LEVELS = [
 //    HOLD_HINT_TAPS 열린 판에서 고르는 사람이 한 번도 못 고르고 이만큼 넘게 짧게 누르면, 빔 끝에 '꾹 누르면 차는 원'이 흐리게 보인다
 //    HOLD_HINT_EVERY 그 흐린 원이 다시 보이는 간격
 const SHORT_MAX = 350, PICK_HOLD = 900, CAP_END = 700;
-const HANDOFF = 500, TOUR_STEP = 400, TOUR_LIT = 300, JUDGE_OK = 1800, MISS1_WAIT = 1400, DISSOLVE_WAIT = 1600;
+const HANDOFF = 500, TOUR_STEP = 550, TOUR_LIT = 300, JUDGE_OK = 1800, MISS1_WAIT = 1400, DISSOLVE_WAIT = 1600;
 const OPEN_RISE = 1500, IDLE_PULSE = 20000, IDLE_PULSE_OPEN = 7000, MORPH = 1200;
 const HOLD_HINT_TAPS = 6, HOLD_HINT_EVERY = 2500, HOLD_HINT_FILL = 550;
 //
@@ -205,6 +205,8 @@ function answerTone(f, ear) { const v = { f, ear, iv: null, dead: false };
   v.loop = (vol, ms) => { if (v.dead) return; v.hit(vol); v.iv = setInterval(() => v.hit(vol), ms); };
   v.off = () => { v.dead = true; if (v.iv) clearInterval(v.iv); };
   return v; }
+// 찰랑: 높은 종소리 두 겹. 면 음과 섞여도 확실히 튄다
+function chime(ear) { tone(2093, .09, .003, .6, 0, "triangle", ear); tone(3136, .05, .003, .45, .06, "sine", ear); tone(2637, .05, .003, .5, .12, "sine", ear); }
 function stopDrone(sec) { if (drone) { drone.off(); drone = null; } earUntil = Math.min(earUntil, now() + sec * 1000); }
 function stopLong() { if (longV) { voiceOff(longV, .25); longV = null; } }
 
@@ -241,14 +243,12 @@ function newNote() {
   scars = []; tokens = note.tokens; prevLine = null; beam = 0; bloom = null;
   kDown = null; kWho = null; pDown = null; pWho = null; pDone = false;
   phase = "listen";
+  // 음 높이 맞히기는 너무 어려웠다(작가 12-13). 이제 빛이 한 바퀴 도는 동안, 정답 면에 왔을 때 아는 사람 귀에만 "찰랑"이 겹친다
   drone = answerTone(FACES[tg], earOf(kn)); earUntil = Infinity;
-  later(() => drone && drone.hit(DRONE_VOL), 300); later(() => drone && drone.hit(DRONE_VOL), 300 + ANSWER_GAP);
-  const tourStart = 300 + ANSWER_GAP * 2 + 500;
-  for (let k = 0; k < N; k++) later(() => { lit[k] = now(); faceTone(k); }, tourStart + k * TOUR_STEP);
+  const tourStart = 500;
+  for (let k = 0; k < N; k++) later(() => { lit[k] = now(); faceTone(k); if (note && k === note.target) chime(earOf(note.knower)); }, tourStart + k * TOUR_STEP);
   const tourEnd = tourStart + N * TOUR_STEP;
-  later(() => drone && drone.hit(DRONE_VOL), tourEnd + 300);
-  if (L.open) later(() => drone && drone.loop(OPEN_DRONE_VOL, ANSWER_LOOP), tourEnd + 300 + ANSWER_LOOP);
-  else later(() => stopDrone(.3), tourEnd + 700);
+  later(() => stopDrone(.3), tourEnd + 300);
   later(() => {
     if (L.open) { phase = "open"; lastPick = now(); faceTone(0); }
     else startSay();
@@ -579,7 +579,7 @@ function statusLine() {
   if (mode === "end") return now() >= allowAt ? "끝 · 아무나 누르면 처음으로" : "";
   if (mode !== "play" || !L || !note) return "";
   const kn = note.knower, pk = other(kn);
-  if (phase === "listen") return `${who2(kn)} 듣는 중`;
+  if (phase === "listen") return `${who2(kn)} 귀에만 찰랑`;
   if (phase === "open") return `${who2(kn)} ● ━ &nbsp;·&nbsp; ${who2(pk)} 한 칸 / 꾹`;
   if (phase === "say") return `${who2(kn)} 차례 ${tokens.length}/${L.cap}`;
   if (phase === "pass") return pass && pass.to === kn ? `→ ${who2(kn)}` : `→ ${who2(pk)}`;
