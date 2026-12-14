@@ -49,7 +49,8 @@
 //    판정   맞으면 꽃잎 하나. 처음 틀리면 아는 사람 귀에 정답 음과 고른 음이 같이 나고, 아는 사람 차례(열린 판은 그대로 열림)로 돌아간다.
 //           두 번째도 틀리면 음이 흩어지고 꽃잎 하나가 빠진다(꽃잎이 없으면 보이지 않는 빚이 된다). 다음엔 반드시 다른 음이 온다.
 //    열린 판(1·2판)은 차례가 없다. 둘 다 아무 때나 누르고, 정답 음이 끝까지 깔려 있다.
-//    차례 판(3~5판)은 한 차례에 동작 하나: 짧게 ● 빛 한 칸 · 중간 ━ 빛 그대로 · 꾹 ◉ 고르기(5판은 제안). 떼면 바로 상대 차례.
+//    차례 판(3~5판)은 한 차례에 동작 하나: 짧게 ● 빛 한 칸 · 길게 ━ 빛 그대로. 떼면 바로 상대 차례.
+//    고르기는 둘이 같이: 차례인 사람이 누르고 있는 동안 상대도 누르면 JOIN_FILL 뒤에 지금 빛이 있는 면이 골라진다(작가 12-14).
 //
 // 어디를 고쳐도 된다. 아래는 자주 쓰는 값을 한데 모아 둔 것뿐이다.
 //
@@ -61,7 +62,7 @@
 //    slots   맞힐 때마다 찾은 가락 전체를 다시 들려준다(knower 가 있는 판이면 knower 목록을 꽃잎 자리 순서로도 쓴다)
 //    turn      "ask" = 묻고 답하기(아는 사람 하나, 한 동작마다 차례 넘김). "half" = 둘 다 반쪽(각자 3면 듣기, 겹치는 면 하나가 정답)
 //    marks     half 판에서 ━ 막대를 낸 면에 그 사람 색 점이 남는다(두 색이면 흰 점)
-//    mutual    꾹은 '제안'. 상대가 바로 이어서 꾹 하면 골라진다. 다른 동작을 하면 제안이 꺼진다
+//    mutual    (안 씀, 12-14) 예전 5판의 '제안 꾹'. 지금은 차례 판 전부가 같이 눌러 고른다
 //    randStart 빛이 면 0이 아니라 아무 면에서 시작
 //    half 판은 한 번 틀리면 바로 흩어진다
 const LEVELS = [
@@ -69,13 +70,15 @@ const LEVELS = [
   { open: true,  need: 2, cap: 6, knower: "y" },
   { turn: "ask",  need: 3, knower: ["b", "y"] },
   { turn: "half", need: 3, marks: true },
-  { turn: "half", need: 3, mutual: true, slots: true, randStart: true },
+  { turn: "half", need: 3, slots: true, randStart: true },
 ];
 const ECHO = .45;   // 메아리 찰랑 크기 비율. 0이면 끔(기억에만 의존)
 //
 // 시간. 전부 밀리초다 (1000 = 1초).
 //    SHORT_MAX      이보다 짧게 누르면 짧은 알갱이 / 빛 한 칸. 이보다 길면 긴 알갱이 / 고르기 시작
-//    PICK_HOLD      이만큼 누르고 있어야 고른 것(5판은 제안)이 된다. 열린 판은 중간에 떼면 취소, 차례 판은 SHORT_MAX~PICK_HOLD 사이에 떼면 ━ 막대
+//    PICK_HOLD      열린 판(1·2판)에서 이만큼 누르고 있어야 고른 것이 된다. 중간에 떼면 취소. 차례 판은 안 쓴다(길게 = 늘 ━ 막대)
+//    JOIN_FILL      차례 판에서 둘이 같이 누른 채 이만큼 있으면 골라진다. 그 전에 상대가 떼면 같이 누르기만 취소, 차례인 사람이 떼면 그 누름은 ●/━ 로 친다
+//    JOIN_EARLY     상대가 차례인 사람보다 이만큼까지 먼저 눌렀어도 같이 누른 것으로 친다(동시에 누르면 순서가 뒤바뀌기 쉽다)
 //    HANDOFF        차례가 넘어갈 때 빛 알갱이가 건너가는 시간
 //    TOUR_STEP      듣기 때 빛이 한 면에서 다음 면으로 가는 간격
 //    JUDGE_OK       맞힌 뒤 다음 음까지 기다리는 시간
@@ -85,7 +88,7 @@ const ECHO = .45;   // 메아리 찰랑 크기 비율. 0이면 끔(기억에만 
 //    IDLE_PULSE     지금 움직일 사람(차례 판은 차례인 사람)이 이만큼 가만히 있으면 그 사람 점이 한 번 크게 맥박친다 (열린 판은 IDLE_PULSE_OPEN)
 //    HOLD_HINT_TAPS 열린 판에서 고르는 사람이 한 번도 못 고르고 이만큼 넘게 짧게 누르면, 빔 끝에 '꾹 누르면 차는 원'이 흐리게 보인다
 //    HOLD_HINT_EVERY 그 흐린 원이 다시 보이는 간격
-const SHORT_MAX = 350, PICK_HOLD = 900;
+const SHORT_MAX = 350, PICK_HOLD = 900, JOIN_FILL = 500, JOIN_EARLY = 600;
 const HANDOFF = 500, TOUR_STEP = 550, TOUR_LIT = 300, JUDGE_OK = 1800, MISS1_WAIT = 1400, DISSOLVE_WAIT = 1600;
 const OPEN_RISE = 1500, IDLE_PULSE = 20000, IDLE_PULSE_OPEN = 7000, MORPH = 1200;
 const HOLD_HINT_TAPS = 6, HOLD_HINT_EVERY = 2500, HOLD_HINT_FILL = 550;
@@ -197,6 +200,10 @@ let drone = null, earUntil = 0, longV = null;
 // kDown / pDown = 누르기 시작한 시각. null = 안 누름 (0 도 시각일 수 있으니 참/거짓으로 보지 않는다)
 let kDown = null, kWho = null, kLong = false, kSent = false, lastRel = 0, sayStart = 0;
 let pDown = null, pWho = null, pDone = false, pLong = false, cancelT = -1e9, cancelP = 0, lastPick = 0, pulseT = -1e9;
+// jDown = 차례 판에서 상대가 같이 누르기 시작한 시각(null = 혼자 누르는 중). pDown 이 비면 같이 비운다
+let jDown = null, joinT = -1e9;
+// earlyT = 차례 판에서 차례 아닌 사람이 한 발 먼저 누른 시각(null = 없음). JOIN_EARLY 안에 차례인 사람이 누르면 같이 누르기, 아니면 그때 거절
+const earlyT = { y: null, b: null };
 let lit = new Array(N).fill(-1e9), bloom = null, darkT = -1e9, wash = 0, flies = [], pass = null;
 const nopeT = { y: -1e9, b: -1e9 }, litDot = { y: -1e9, b: -1e9 }, keyDown = { y: false, b: false }, keyT = { y: 0, b: 0 };   // keyT = 그 사람이 지금 누르고 있는 손가락을 누른 시각
 let budOn = { y: false, b: false }, budFlash = { y: -1e9, b: -1e9 }, freeDone = false, morphT = 0;
@@ -282,6 +289,7 @@ function startTurn() {
 function passTurn() {
   const from = note.turn, to = other(from); note.turn = to; pass = { from, to, t: now() };
   litDot[to] = now(); lastPick = now(); tone(1320, .04, .005, .03, .2, "sine", "both");
+  earlyT.y = null; earlyT.b = null; if (keyDown[to]) nope(to);
   later(() => { pass = null; }, HANDOFF);
 }
 // 동작 하나: ● 빛 한 칸(3판 아는 사람은 맞장구 틱만), ━ 빛 그대로(marks 판이면 그 면에 내 색 점)
@@ -377,9 +385,18 @@ function press(who, t) {
     tone(who === "y" ? 220 : 329.63, .1, .01, 1.0, 0, "sine", earOf(who)); resetAll(); return;
   }
   // 5판: 상대가 꾹 누르는 동안 같이 누르면 거절하지 않고 기다린다(제안이 서는 순간 이 손가락이 이어서 센다)
-  if (phase === "turn" && L.mutual && pDown !== null && pWho !== who && note && who !== note.turn) return;
+  // 차례 판: 차례인 사람이 누르고 있을 때 상대가 누르면 '같이 누르기'가 시작된다
+  if (phase === "turn" && note && who !== note.turn && pDown !== null && pWho === note.turn && !pDone) {
+    if (jDown === null) { jDown = t; joinT = t; tone(784, .05, .005, .3, 0, "sine", "both"); }
+    return;
+  }
+  // 차례 아닌 사람이 한 발 먼저 누름: 바로 거절하지 않고 JOIN_EARLY 동안 차례인 사람을 기다린다(tick 이 거절을 낸다)
+  if (phase === "turn" && note && who !== note.turn && pDown === null) { earlyT[who] = t; return; }
   if (!canAct(who)) return nope(who);
-  if (phase === "turn") { if (pDown !== null) return; pDown = t; pWho = who; pDone = false; pLong = false; lastPick = t; return; }
+  if (phase === "turn") { if (pDown !== null) return; pDown = t; pWho = who; pDone = false; pLong = false; lastPick = t;
+    // 상대가 한 발 먼저 눌러 둔 경우도 같이 누른 것으로 친다(이 차례 안에서 방금 누른 손가락만)
+    const o = other(who); if (earlyT[o] !== null && keyDown[o] && t - earlyT[o] <= JOIN_EARLY) { earlyT[o] = null; jDown = t; joinT = t; tone(784, .05, .005, .3, 0, "sine", "both"); }
+    return; }
   if (who === note.knower) {
     if (kDown !== null) return;
     if (tokens.length >= L.cap) return nope(who);
@@ -402,10 +419,13 @@ function release(who, t) {
       flies.push({ who, q, toks: tokens, t: now() });
     }
   }
+  if (earlyT[who] !== null) { earlyT[who] = null; if (phase === "turn") nope(who); }
+  // 같이 누르던 상대가 먼저 떼면 같이 누르기만 취소(차례인 사람의 누름은 그대로 이어진다)
+  if (phase === "turn" && jDown !== null && pDown !== null && pWho !== who) { jDown = null; return; }
   if (pDown !== null && pWho === who) {
-    const d = t - pDown; pDown = null; pWho = null; lastPick = t; if (pLong) stopLong(); pLong = false;
+    const d = t - pDown; pDown = null; pWho = null; jDown = null; lastPick = t; if (pLong) stopLong(); pLong = false;
     if (pDone) { pDone = false; return; }
-    if (phase === "turn") return d >= PICK_HOLD && canPick(who) ? hold(who) : act(who, d < SHORT_MAX ? "dot" : "bar");
+    if (phase === "turn") return act(who, d < SHORT_MAX ? "dot" : "bar");
     if (phase !== "open") return;
     if (d >= PICK_HOLD) return confirmPick();
     if (d < SHORT_MAX) { beam = (beam + 1) % N; faceTone(beam); if (L.open && !everPicked) holdTaps++; }
@@ -420,15 +440,15 @@ function tick() {
   if (phase !== "turn" && pDown !== null && !pDone && t - pDown >= PICK_HOLD) { pDone = true; confirmPick(); }
   if (phase === "turn" && pDown !== null && !pDone) {
     if (!pLong && t - pDown >= SHORT_MAX) { pLong = true; stopLong(); longV = voice([[523.25, "sine", 1]], .04, .03, "both"); }
-    if (t - pDown >= PICK_HOLD && canPick(pWho)) {
-      // 꾹이 다 차면 그 누름은 여기서 다 쓴 것: 손가락이 아직 눌려 있어도 바로 비운다(안 비우면 상대의 수락 꾹이 막힌다)
-      const w = pWho; stopLong(); pDone = false; pDown = null; pWho = null; pLong = false;
-      hold(w);
-      // 상대가 이미 같이 누르고 있으면 그 누름을 실제로 누른 시각부터 이어서 센다(같이 꾹 = 수락)
-      const o = other(w);
-      if (phase === "turn" && note && note.turn === o && keyDown[o] && pDown === null) { pDown = keyT[o]; pWho = o; pDone = false; pLong = false; }
+    if (jDown !== null && t - jDown >= JOIN_FILL) {
+      // 둘이 같이 누른 채 다 찼다: 지금 면을 고른다. 두 손가락 다 여기서 다 쓴 것(떼도 아무 일 없다)
+      const w = pWho; stopLong(); pDone = false; pDown = null; pWho = null; pLong = false; jDown = null;
+      note.log.push({ who: w, g: "hold", face: beam });
+      confirmPick();
     }
   }
+  if (pDown === null) jDown = null;
+  for (const w of ["y", "b"]) if (earlyT[w] !== null && (phase !== "turn" || t - earlyT[w] > JOIN_EARLY)) { earlyT[w] = null; if (phase === "turn" && keyDown[w]) nope(w); }
   if (phase === "open" && kDown === null && tokens.length && t - lastRel >= OPEN_RISE) { prevLine = { toks: tokens, who: note.knower, t }; tokens = []; note.tokens = tokens; }
   if ((phase === "turn" || phase === "open") && pDown === null && t - lastPick >= (L.open ? IDLE_PULSE_OPEN : IDLE_PULSE)) { pulseT = t; lastPick = t; }
 }
@@ -458,7 +478,7 @@ document.addEventListener("touchmove", (e) => e.preventDefault(), { passive: fal
 document.addEventListener("dblclick", (e) => e.preventDefault());
 addEventListener("blur", () => { for (const k in heldKeys) delete heldKeys[k]; for (const k in fingers) delete fingers[k];
   // 차례 판에서 누르는 도중 창을 벗어나면 동작으로 치지 않고 취소한다(잘못 골라지거나 차례가 넘어가지 않게)
-  if (phase === "turn" && pDown !== null) { if (pLong) stopLong(); pDown = null; pWho = null; pDone = false; pLong = false; }
+  if (phase === "turn" && pDown !== null) { if (pLong) stopLong(); pDown = null; pWho = null; pDone = false; pLong = false; jDown = null; }
   release("y", now()); release("b", now()); });
 
 // ── 그리기: 젖빛 면 위의 레이저 ──
@@ -541,8 +561,16 @@ function drawPlay(G, t) {
   if (note && (phase === "turn" || phase === "open" || (phase === "judge" && note.picks > 0))) {
     const pk = mover(), [px, py] = dotXY(G, pk), [fx, fy] = faceCenter(G, beam), c = colorOf(pk);
     beamLine(px, py, fx, fy, c, phase === "judge" ? .5 : .85, t);
-    if (pDown !== null && pWho === mover() && (phase !== "turn" || canPick(pWho)) && t - pDown > SHORT_MAX && !pDone) { const p = Math.min(1, (t - pDown - SHORT_MAX) / (PICK_HOLD - SHORT_MAX));
+    if (phase !== "turn" && pDown !== null && pWho === mover() && t - pDown > SHORT_MAX && !pDone) { const p = Math.min(1, (t - pDown - SHORT_MAX) / (PICK_HOLD - SHORT_MAX));
       laserArc(fx, fy, 15, c, .3, 1.2); laserArc(fx, fy, 15, p >= 1 ? "#FFFFFF" : c, .95, 3.2, -1.5708, -1.5708 + 6.2832 * p); }
+    // 차례 판: 누르고 있으면 빔 끝에 내 쪽 반원이 켜지고, 상대 쪽 반원은 흐리게 깜빡이며 기다린다. 상대가 같이 누르면 반원이 맞물리고 흰 고리가 찬다
+    if (phase === "turn" && pDown !== null && pWho === mover() && !pDone && (jDown !== null || t - pDown > SHORT_MAX)) {
+      const o = other(pWho), half = (w) => w === "y" ? [1.5708, 4.7124] : [-1.5708, 1.5708], [m0, m1] = half(pWho), [o0, o1] = half(o);
+      laserArc(fx, fy, 20, c, .95, 3.6, m0, m1);
+      if (jDown === null) laserArc(fx, fy, 20, colorOf(o), .3 + .3 * Math.sin(t / 140), 2.4, o0, o1);
+      else { const p = Math.min(1, (t - jDown) / JOIN_FILL); laserArc(fx, fy, 20, colorOf(o), .95, 3.6, o0, o1);
+        laserArc(fx, fy, 27, "#FFFFFF", .95, 3.2, -1.5708, -1.5708 + 6.2832 * p); }
+    }
     if (note.offer) laserArc(fx, fy, 15, colorOf(note.offer.who), .95, 3.2, -1.5708, 1.5708);
     if (L.open && phase === "open" && !everPicked && holdTaps > HOLD_HINT_TAPS && pDown === null) { const ht = t % HOLD_HINT_EVERY;
       if (ht < HOLD_HINT_FILL + 300) { const p = Math.min(1, ht / HOLD_HINT_FILL), fa = ht < HOLD_HINT_FILL ? 1 : 1 - (ht - HOLD_HINT_FILL) / 300;
@@ -576,6 +604,9 @@ function drawDots(G, t, a) {
     if (lt < 500) laserArc(x, y, 10 + (lt / 500) * 26, c, (1 - lt / 500) * .8 * a, 2);
     keycap(x, y + 20, who === "y" ? "A" : "L", c, keyDown[who], (on ? .85 : .3) * a);
     if (note && who === mover() && t - pulseT < 1200) { const p = (t - pulseT) / 1200; laserArc(x, y, 10 + p * 70, c, (1 - p) * .9, 3); }
+    // 차례인 사람이 길게 누르는 동안: 상대 점 둘레에 고리가 좁혀 들며 '같이 누르면 고르기'를 알린다
+    if (phase === "turn" && pDown !== null && !pDone && who === other(pWho) && jDown === null && !keyDown[who] && t - pDown > SHORT_MAX) {
+      const p = ((t - pDown) / 700) % 1; laserArc(x, y, 34 - p * 20, c, (.25 + p * .6) * a, 2); keycap(x, y + 20, who === "y" ? "A" : "L", c, false, .85 * a); }
   }
 }
 // 시작 화면: 선으로 이어진 이어폰 두 알
@@ -627,9 +658,9 @@ const rulesEl = document.getElementById("rules"), legendEl = document.getElement
 const LEVEL_TXT = [
   "1단계 · {b} 듣기 · {y} 고르기",
   "2단계 · {y} 듣기 · {b} 고르기",
-  "3단계 · 한 번씩 주고받기",
-  "4단계 · 둘 다 <b>반만</b> 들림",
-  "5단계 · <b>같이</b> 꾹 눌러야 고름",
+  "3단계 · 한 번씩 주고받기 · <b>같이 누르면</b> 고르기",
+  "4단계 · 둘 다 <b>반만</b> 들림 · 둘 다 들은 칸에서 <b>같이</b>",
+  "5단계 · 찾은 음이 <b>가락</b>이 됨",
 ];
 let stageShow = false, statusKey = "", paid = false, debtUp = false;
 const who2 = (w) => `<b style="color:${colorOf(w)}">${w === "y" ? "왼쪽" : "오른쪽"}${TOUCH ? "" : (w === "y" ? "(A)" : "(L)")}</b>`;
@@ -641,7 +672,11 @@ function statusLine() {
   const kn = note.knower, pk = other(kn);
   if (L.turn) {
     if (phase === "listen") return L.turn === "half" ? "둘 다 귀 기울여" : `${who2(kn)} 귀에만 찰랑`;
-    if (phase === "turn") return note.offer ? `${who2(note.turn)} 차례 · 꾹 = 같이` : `${who2(note.turn)} 차례`;
+    if (phase === "turn") { if (jDown !== null) return "같이 누르는 중 · 고르기";
+      // 좁은 화면(폰)은 짧은 글: 길면 두 줄이 되어 아래 단추와 겹친다
+      const narrow = W < 560, tick3 = L.turn === "ask" && note.turn === kn;
+      const dotTxt = (narrow ? "" : "짧게 ") + (tick3 ? "●" : "● 한 칸"), barTxt = (narrow ? "" : "길게 ") + (L.marks ? (narrow ? "━ 점" : "━ 점 찍기") : "━");
+      return `${who2(note.turn)} 차례 · ${dotTxt} · ${barTxt} · <b>${narrow ? "같이" : "같이 누르면"}</b> 고르기`; }
     if (phase === "judge" && !bloom) return (L.turn === "ask" && note.picks === 1) ? `틀림 · 다시 ${who2(kn)}` : (debtUp ? "흩어짐 · 빚 하나" : "흩어짐 · 꽃잎 하나 떨어짐");
   }
   if (phase === "listen") return `${who2(kn)} 귀에만 찰랑`;
