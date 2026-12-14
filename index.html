@@ -47,7 +47,7 @@
 //    열린 판(1·2판) 아는 사람은 짧게/길게 눌러 점·막대 알갱이를 보내고, 고르는 사람은 짧게 = 빛 한 칸, 꾹 = 고르기.
 //    차례 판(3~5판) 한 사람씩 번갈아 동작 하나(아래 줄).
 //    판정   맞으면 꽃잎 하나. 처음 틀리면 아는 사람 귀에 정답 음과 고른 음이 같이 나고, 아는 사람 차례(열린 판은 그대로 열림)로 돌아간다.
-//           두 번째도 틀리면 음이 흩어지고 꽃잎 하나가 빠진다(꽃잎이 없으면 보이지 않는 빚이 된다). 다음엔 반드시 다른 음이 온다.
+//           두 번째도 틀리면 음이 흩어지고 꽃잎 하나가 빠진다(꽃잎이 없으면 그냥 흩어짐). 다음엔 반드시 다른 음이 온다.
 //    열린 판(1·2판)은 차례가 없다. 둘 다 아무 때나 누르고, 정답 음이 끝까지 깔려 있다.
 //    차례 판(3~5판)은 한 차례에 동작 하나: 짧게 ● 빛 한 칸 · 길게 ━ 빛 그대로. 떼면 바로 상대 차례.
 //    고르기는 둘이 같이: 차례인 사람이 누르고 있는 동안 상대도 누르면 JOIN_FILL 뒤에 지금 빛이 있는 면이 골라진다(작가 12-14).
@@ -93,9 +93,9 @@ const HANDOFF = 500, TOUR_STEP = 550, TOUR_LIT = 300, JUDGE_OK = 1800, MISS1_WAI
 const OPEN_RISE = 1500, IDLE_PULSE = 20000, IDLE_PULSE_OPEN = 7000, MORPH = 1200;
 const HOLD_HINT_TAPS = 6, HOLD_HINT_EVERY = 2500, HOLD_HINT_FILL = 550;
 //
-// 꽃잎 빚. 흩어지면 보이지 않는 점수가 하나 줄고, 꽃잎이 없을 때도 빚으로 남는다. 맞히면 빚부터 갚고 나서 꽃잎이 핀다.
-// 그래서 아무렇게나 골라서는(맞힐 확률 1/3) 판을 넘길 수 없다. DEBT_FLOOR 는 빚의 바닥(처음 익히는 짝이 너무 깊이 빠지지 않게)
-const DEBT_FLOOR = -3;
+// 꽃잎 점수. 흩어지면 꽃잎 하나가 떨어진다. 빚은 없다(12-14): 점수는 0 아래로 내려가지 않는다.
+// DEBT_FLOOR = 0 이라 맞히면 바로 꽃잎이 핀다.
+const DEBT_FLOOR = 0;   // 12-14 작가 "빚 없애": 꽃잎이 없으면 그냥 흩어지기만 한다
 //
 // 소리.
 //    DRONE_VOL       듣기 때 아는 사람 귀에만 울리는 정답 '띵' 크기 (면 음과 같은 크기)
@@ -337,7 +337,7 @@ function confirmPick() {
   }
   dissolve();
 }
-// 두 번째도 틀림: 음이 흩어진다. 고리가 어두워지고 마지막 꽃잎 하나가 떨어진다(꽃잎이 없으면 보이지 않는 빚이 하나 는다)
+// 두 번째도 틀림: 음이 흩어진다. 고리가 어두워지고 마지막 꽃잎 하나가 떨어진다(꽃잎이 없으면 그냥 흩어짐)
 function dissolve() {
   phase = "judge"; thud(.6);
   scars = []; darkT = now(); stopDrone(.6);
@@ -677,11 +677,11 @@ function statusLine() {
       const narrow = W < 560, tick3 = L.turn === "ask" && note.turn === kn;
       const dotTxt = (narrow ? "" : "짧게 ") + (tick3 ? "●" : "● 한 칸"), barTxt = (narrow ? "" : "길게 ") + (L.marks ? (narrow ? "━ 점" : "━ 점 찍기") : "━");
       return `${who2(note.turn)} 차례 · ${dotTxt} · ${barTxt} · <b>${narrow ? "같이" : "같이 누르면"}</b> 고르기`; }
-    if (phase === "judge" && !bloom) return (L.turn === "ask" && note.picks === 1) ? `틀림 · 다시 ${who2(kn)}` : (debtUp ? "흩어짐 · 빚 하나" : "흩어짐 · 꽃잎 하나 떨어짐");
+    if (phase === "judge" && !bloom) return (L.turn === "ask" && note.picks === 1) ? `틀림 · 다시 ${who2(kn)}` : (debtUp ? "흩어짐" : "흩어짐 · 꽃잎 하나 떨어짐");
   }
   if (phase === "listen") return `${who2(kn)} 귀에만 찰랑`;
   if (phase === "open") return `${who2(kn)} ● ━ &nbsp;·&nbsp; ${who2(pk)} 한 칸 / 꾹`;
-  if (phase === "judge") return bloom ? (paid ? "맞음 · 빚 하나 갚음" : "맞음") : note.picks === 1 ? (L.open ? "틀림 · 한 번 더 틀리면 새 음" : `틀림 · 다시 ${who2(kn)}`) : (debtUp ? "흩어짐 · 빚 하나" : "흩어짐 · 꽃잎 하나 떨어짐");
+  if (phase === "judge") return bloom ? ("맞음") : note.picks === 1 ? (L.open ? "틀림 · 한 번 더 틀리면 새 음" : `틀림 · 다시 ${who2(kn)}`) : (debtUp ? "흩어짐" : "흩어짐 · 꽃잎 하나 떨어짐");
   return "";
 }
 function paint() {
